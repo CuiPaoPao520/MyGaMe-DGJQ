@@ -1,0 +1,72 @@
+# 《草坪铲铲：植物防线》专用构建配置
+# 位置：仓库 .github/workflows/build-lawn-shovel.yml
+# 与仓库原有流程互不干扰，仅当上传/更新 lawn-project.zip 时触发。
+# 产物是 Flutter 原生安卓工程打出的 APK，不是网页套壳。
+
+name: 构建草坪铲铲 APK
+
+on:
+  push:
+    paths:
+      - 'lawn-project.zip'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 检出仓库
+        uses: actions/checkout@v4
+
+      - name: 解压 Flutter 项目包
+        run: |
+          mkdir -p src
+          unzip -o lawn-project.zip -d src
+          test -f src/lib/main.dart || { echo "项目包结构不对：缺少 lib/main.dart"; exit 1; }
+          ls -l src
+
+      - name: 安装 Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.24.5'
+          channel: 'stable'
+
+      - name: 生成原生安卓工程并还原游戏代码
+        working-directory: src
+        run: |
+          cp lib/main.dart /tmp/main.dart
+          cp pubspec.yaml /tmp/pubspec.yaml
+          flutter create --platforms=android \
+            --project-name lawn_shovel_defense \
+            --org com.example.lawnshovel .
+          cp /tmp/main.dart lib/main.dart
+          cp /tmp/pubspec.yaml pubspec.yaml
+          sed -i 's/android:label="[^"]*"/android:label="草坪铲铲：植物防线"/' \
+            android/app/src/main/AndroidManifest.xml
+          yes | flutter doctor --android-licenses || true
+
+      - name: 获取依赖并编译发布包
+        working-directory: src
+        run: |
+          flutter pub get
+          flutter build apk --release
+
+      - name: 上传安装包（在 Actions 页面下载）
+        uses: actions/upload-artifact@v4
+        with:
+          name: 草坪铲铲-植物防线
+          path: src/build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+
+      - name: 把安装包放回仓库（手机可直接下载）
+        run: |
+          cp src/build/app/outputs/flutter-apk/app-release.apk ./草坪铲铲-植物防线.apk
+          git config user.name "构建助手"
+          git config user.email "bot@users.noreply.github.com"
+          git add -f 草坪铲铲-植物防线.apk
+          git diff --cached --quiet && exit 0
+          git commit -m "自动生成草坪铲铲安装包" || exit 0
+          git push || true
