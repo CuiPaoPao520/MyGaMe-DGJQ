@@ -1,0 +1,26 @@
+name: 构建种田物语 APK
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 检出源码
+        uses: actions/checkout@v4
+
+      # 直接用 runner 自带的 Android SDK 命令行工具构建，
+      # 不需要 Gradle、不需要下载任何依赖，全程离线可完成。
+      - name: 编译并签名 APK
+        run: bash scripts/build.sh
+
+      - name: 上传 APK 安装包
+        uses: actions/upload-artifact@v4
+        with:
+          name: farm-game-apk
+          path: app-debug.apk
+          if-no-files-found: error
+          retention-days: 30

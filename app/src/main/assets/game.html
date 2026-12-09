@@ -1,0 +1,946 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>种田物语 · 阶段2</title>
+<style>
+  /* 全屏画布：禁用浏览器默认手势、选中与双击缩放 */
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    overflow: hidden; background: #10161c;
+    overscroll-behavior: none;
+    -webkit-user-select: none; user-select: none;
+    -webkit-touch-callout: none;
+  }
+  canvas {
+    display: block; width: 100%; height: 100%;
+    touch-action: none; /* 关键：禁止浏览器平移/缩放手势干扰触控 */
+    -webkit-tap-highlight-color: transparent;
+  }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<script>
+'use strict';
+/* ==========================================================================
+   种田物语 · 阶段 2：时间流速 / 昼夜渐变 / 体力 / 昏倒
+   在阶段 1 基础上增量扩展（40×30 地图、摄像机、农事闭环、横屏遮罩、
+   摇杆 Pointer 捕获、deltaTime 全部保留，不推倒重来）：
+     · 6:00 → 次日 2:00（20 小时），游戏内 10 分钟 ≈ 现实 7 秒
+     · 按时间插值光照：上午亮 → 黄昏暖 → 夜晚暗，夜晚小人周围有微弱光晕
+     · HUD 显示「第 X 天 · 春 · HH:MM」与体力绿条
+     · 锄地 -2 / 浇水 -1 / 收获 -1；体力 ≤ 0 禁止动作且按钮变灰
+     · 24:00 前睡回满，24:00–2:00 睡回一半；2:00 强制昏倒（回一半 + 提示）
+   阶段 3 只改 season / economy / 物品栏模块；阶段 4 只加扩展系统。
+   零外部依赖，全部控件绘制在 Canvas 内部。
+   ========================================================================== */
+
+/* 作物数据表：阶段 3 扩展为土豆 / 花椰菜 */
+const CROPS = {
+  parsnip: { name: '防风草', price: 20, days: 4, sell: 35 }
+};
+
+const Game = {
+  /* ---------- 画布与屏幕（阶段 0） ---------- */
+  canvas: null, ctx: null,
+  W: 0, H: 0, dpr: 1,
+  landscape: true,
+  lastTs: 0,
+
+  /* ---------- 地图（阶段 1） ---------- */
+  MAP: { cols: 40, rows: 30, tile: 32, w: 40 * 32, h: 30 * 32 },
+  grid: [],                              // 每格：{ tilled, watered, crop }
+
+  /* ---------- 摄像机（阶段 0 预留 / 阶段 1 启用） ---------- */
+  camera: { x: 0, y: 0 },
+
+  /* ---------- 玩家 ---------- */
+  player: {
+    x: 640, y: 480, w: 32, h: 32,
+    speed: 120,                         // 约 2px/帧（按 60fps 折算），由 deltaTime 驱动
+    facing: 'down'
+  },
+
+  /* ---------- 时间（阶段 2 启用） ----------
+     minutes 用「绝对分钟」表示：360=06:00，1440=24:00，1560=次日 02:00。
+     10 游戏分钟 / 7 现实秒 ⇒ 每分钟 10/7；整天 1200 分钟 ≈ 14 现实分钟。 */
+  TIME: {
+    start: 6 * 60,
+    end: 26 * 60,
+    lateAt: 24 * 60,
+    minutesPerSecond: 10 / 7,
+    lightKeys: [                       // [绝对分钟, 叠色 RGB, 透明度]
+      [ 360, [190, 215, 235], 0.10],  // 清晨微蓝
+      [ 480, [255, 246, 205], 0.04],  // 上午明亮
+      [ 720, [255, 250, 215], 0.03],  // 正午最亮
+      [1020, [255, 150,  65], 0.18],  // 黄昏暖橙
+      [1140, [175,  95,  95], 0.28],  // 暮色
+      [1260, [ 32,  45,  90], 0.46],  // 入夜
+      [1380, [ 10,  18,  48], 0.62],  // 深夜
+      [1560, [  5,  10,  30], 0.72]   // 次日 2:00 最暗
+    ]
+  },
+  time: { day: 1, minutes: 6 * 60 },
+
+  /* ---------- 经济 / 季节 / 天气（阶段 3、4 继续完善） ---------- */
+  economy: { gold: 500 },
+  season: 'spring',
+  weather: 'sunny',
+
+  /* ---------- 体力（阶段 2 启用完整规则） ---------- */
+  energy: 100, maxEnergy: 100,
+
+  /* ---------- UI 与输入 ---------- */
+  ui: {
+    pointers: new Map(),                // pointerId -> 'joystick'|'action'|'w:xxx'|'none'
+    keys: new Set(),
+    pressedWidgets: new Set(),
+    tools: [                            // 短按使用、长按循环
+      { id: 'hoe',  name: '锄头' },
+      { id: 'can',  name: '喷壶' },
+      { id: 'hand', name: '手'   }
+    ],
+    toolIdx: 0,
+    joystick: {
+      cx: 0, cy: 0, baseR: 60, knobR: 25, activateR: 96,
+      kx: 0, ky: 0, dirX: 0, dirY: 0,
+      pointerId: null, active: false
+    },
+    actionBtn: {
+      cx: 0, cy: 0, r: 35,
+      get label() { return Game.ui.tools[Game.ui.toolIdx].name; },
+      pointerId: null, pressed: false, disabled: false,
+      hold: 0, longFired: false, holdThreshold: 0.42
+    },
+    widgets: [],
+    toast: { text: '', life: 0, max: 1.8 },
+    alert: { text: '', life: 0, max: 2.6 }   // 阶段 2：昏倒等事件的居中大字提示
+  },
+
+  /* ======================= 初始化 ======================= */
+  init() {
+    this.canvas = document.getElementById('game');
+    this.ctx = this.canvas.getContext('2d');
+    this.createGrid();
+    this.resize();
+    this.player.x = this.MAP.w * 0.5;
+    this.player.y = this.MAP.h * 0.5;
+    this.clampPlayer();
+    this.updateCamera(1, true);
+
+    window.addEventListener('resize', () => this.resize());
+    window.addEventListener('orientationchange', () => this.resize());
+    this.bindPointer();
+    this.bindKeyboard();
+
+    this.showToast('短按用工具 · 长按换工具 · 时间会自己走，别熬到 2 点', 3.2);
+    this.lastTs = 0;
+    requestAnimationFrame(ts => this.loop(ts));
+  },
+
+  createGrid() {
+    const n = this.MAP.cols * this.MAP.rows;
+    this.grid = new Array(n);
+    for (let i = 0; i < n; i++) {
+      this.grid[i] = { tilled: false, watered: false, crop: null };
+    }
+  },
+
+  /* ======================= 尺寸与布局 ======================= */
+  resize() {
+    const w = window.innerWidth, h = window.innerHeight;
+    this.W = w; this.H = h;
+    this.dpr = Math.min(window.devicePixelRatio || 1, 3);
+    this.canvas.width = Math.round(w * this.dpr);
+    this.canvas.height = Math.round(h * this.dpr);
+    this.canvas.style.width = w + 'px';
+    this.canvas.style.height = h + 'px';
+    this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+
+    this.landscape = w > h;
+    this.layoutUI();
+    this.clampPlayer();
+    this.updateCamera(1, true);
+  },
+
+  layoutUI() {
+    const pad = 26;
+    const j = this.ui.joystick, a = this.ui.actionBtn;
+    j.cx = pad + j.baseR;
+    j.cy = this.H - pad - j.baseR;
+    j.kx = j.cx; j.ky = j.cy;
+    j.dirX = 0; j.dirY = 0; j.active = false; j.pointerId = null;
+    a.cx = this.W - pad - a.r;
+    a.cy = this.H - pad - a.r;
+    a.pressed = false; a.pointerId = null; a.hold = 0; a.longFired = false;
+
+    this.ui.widgets = [
+      { id: 'toolSwitch', shape: 'circle', cx: a.cx - 62, cy: a.cy - 30, r: 22, label: '↻' },
+      { id: 'seedBag', shape: 'rect', x: this.W / 2 - 88, y: 8, w: 176, h: 40 },
+      { id: 'sleep', shape: 'rect', x: this.W - 142, y: 50, w: 132, h: 34 }
+    ];
+    this.ui.pointers.clear();
+    this.ui.pressedWidgets.clear();
+  },
+
+  /* ======================= Pointer Events 输入 ======================= */
+  localPoint(e) {
+    const r = this.canvas.getBoundingClientRect();
+    return { x: e.clientX - r.left, y: e.clientY - r.top };
+  },
+
+  hitWidget(p) {
+    const ws = this.ui.widgets;
+    for (let i = ws.length - 1; i >= 0; i--) {
+      const w = ws[i];
+      if (w.shape === 'circle') {
+        if (Math.hypot(p.x - w.cx, p.y - w.cy) <= w.r) return w;
+      } else if (p.x >= w.x && p.x <= w.x + w.w && p.y >= w.y && p.y <= w.y + w.h) {
+        return w;
+      }
+    }
+    return null;
+  },
+
+  bindPointer() {
+    const c = this.canvas;
+
+    const down = e => {
+      e.preventDefault();
+      if (!this.landscape) return;
+      // 捕获指针：手指滑出控件甚至画布边界仍持续收到 move/up 事件
+      try { c.setPointerCapture(e.pointerId); } catch (err) {}
+      const p = this.localPoint(e);
+      const j = this.ui.joystick, a = this.ui.actionBtn;
+
+      if (j.pointerId === null && Math.hypot(p.x - j.cx, p.y - j.cy) <= j.activateR) {
+        j.pointerId = e.pointerId; j.active = true;
+        this.ui.pointers.set(e.pointerId, 'joystick');
+        this.updateJoystick(p);
+      } else if (a.pointerId === null && Math.hypot(p.x - a.cx, p.y - a.cy) <= a.r) {
+        a.pointerId = e.pointerId; a.pressed = true;
+        a.hold = 0; a.longFired = false;
+        this.ui.pointers.set(e.pointerId, 'action');
+        this.onActionDown();
+      } else {
+        const w = this.hitWidget(p);
+        if (w) {
+          this.ui.pointers.set(e.pointerId, 'w:' + w.id);
+          this.ui.pressedWidgets.add(w.id);
+        } else {
+          this.ui.pointers.set(e.pointerId, 'none');
+        }
+      }
+    };
+
+    const move = e => {
+      e.preventDefault();
+      // 只处理绑定为摇杆的那个 pointer，多点触控互不干扰
+      if (this.ui.pointers.get(e.pointerId) === 'joystick') {
+        this.updateJoystick(this.localPoint(e));
+      }
+    };
+
+    const up = e => {
+      e.preventDefault();
+      const role = this.ui.pointers.get(e.pointerId);
+      if (role === 'joystick') this.resetJoystick();
+      if (role === 'action') {
+        this.ui.actionBtn.pressed = false;
+        this.ui.actionBtn.pointerId = null;
+        this.onActionUp();
+      }
+      if (role && role.indexOf('w:') === 0) {
+        const id = role.slice(2);
+        this.ui.pressedWidgets.delete(id);
+        this.onWidgetClick(id);
+      }
+      this.ui.pointers.delete(e.pointerId);
+      try { c.releasePointerCapture(e.pointerId); } catch (err) {}
+    };
+
+    c.addEventListener('pointerdown', down, { passive: false });
+    c.addEventListener('pointermove', move, { passive: false });
+    c.addEventListener('pointerup', up, { passive: false });
+    c.addEventListener('pointercancel', up, { passive: false });
+    c.addEventListener('lostpointercapture', e => {
+      const role = this.ui.pointers.get(e.pointerId);
+      if (role === 'joystick') this.resetJoystick();
+      if (role === 'action') {
+        this.ui.actionBtn.pressed = false;
+        this.ui.actionBtn.pointerId = null;
+      }
+      if (role && role.indexOf('w:') === 0) this.ui.pressedWidgets.delete(role.slice(2));
+      this.ui.pointers.delete(e.pointerId);
+    });
+    c.addEventListener('contextmenu', e => e.preventDefault());
+  },
+
+  updateJoystick(p) {
+    const j = this.ui.joystick;
+    const dx = p.x - j.cx, dy = p.y - j.cy;
+    const dist = Math.hypot(dx, dy);
+    const max = j.baseR - j.knobR;
+    const k = dist > max ? max / dist : 1;
+    j.kx = j.cx + dx * k; j.ky = j.cy + dy * k;
+    if (dist < 8) { j.dirX = 0; j.dirY = 0; return; }
+    const ang = Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) * (Math.PI / 4);
+    j.dirX = Math.cos(ang); j.dirY = Math.sin(ang);
+    this.player.facing = Math.abs(j.dirX) > Math.abs(j.dirY)
+      ? (j.dirX > 0 ? 'right' : 'left')
+      : (j.dirY > 0 ? 'down' : 'up');
+  },
+
+  resetJoystick() {
+    const j = this.ui.joystick;
+    j.active = false; j.pointerId = null;
+    j.dirX = 0; j.dirY = 0; j.kx = j.cx; j.ky = j.cy;
+  },
+
+  onWidgetClick(id) {
+    if (id === 'toolSwitch') this.cycleTool();
+    else if (id === 'seedBag') this.plantSeed();
+    else if (id === 'sleep') this.sleep();
+  },
+
+  onActionDown() { /* 短按执行、长按切换，计时在 update 中 */ },
+
+  onActionUp() {
+    const a = this.ui.actionBtn;
+    if (a.longFired) { a.hold = 0; a.longFired = false; return; }
+    a.hold = 0;
+    this.doAction();
+  },
+
+  /* ======================= 键盘（桌面调试辅助） ======================= */
+  bindKeyboard() {
+    const key = e => e.key.toLowerCase();
+    window.addEventListener('keydown', e => {
+      const k = key(e);
+      if ([' ', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].indexOf(k) >= 0) e.preventDefault();
+      this.ui.keys.add(k);
+      if (e.repeat) return;
+      if (k === ' ') {
+        this.ui.actionBtn.pressed = true;
+        this.ui.actionBtn.longFired = false;   // 避免指针长按残留标记吞掉键盘动作
+        this.onActionDown();
+      }
+      if (k === 'e') this.cycleTool();
+      if (k === 'p') this.plantSeed();
+      if (k === 'n') this.sleep();
+      if (k === '1' || k === '2' || k === '3') this.ui.toolIdx = Number(k) - 1;
+    }, { passive: false });
+    window.addEventListener('keyup', e => {
+      const k = key(e);
+      this.ui.keys.delete(k);
+      if (k === ' ') {
+        this.ui.actionBtn.pressed = false;
+        this.onActionUp();
+      }
+    });
+    window.addEventListener('blur', () => {
+      this.ui.keys.clear();
+      this.ui.actionBtn.pressed = false;
+      this.resetJoystick();
+    });
+  },
+
+  keyboardDir() {
+    const k = this.ui.keys;
+    let x = 0, y = 0;
+    if (k.has('a') || k.has('arrowleft')) x -= 1;
+    if (k.has('d') || k.has('arrowright')) x += 1;
+    if (k.has('w') || k.has('arrowup')) y -= 1;
+    if (k.has('s') || k.has('arrowdown')) y += 1;
+    const d = Math.hypot(x, y);
+    return d === 0 ? { x: 0, y: 0 } : { x: x / d, y: y / d };
+  },
+
+  /* ======================= 主循环 ======================= */
+  loop(ts) {
+    // 兜底：个别浏览器旋转屏幕不派发 resize，这里每帧自检一次
+    if (window.innerWidth !== this.W || window.innerHeight !== this.H) this.resize();
+    if (!this.lastTs) this.lastTs = ts;
+    let dt = (ts - this.lastTs) / 1000;   // deltaTime（秒）
+    this.lastTs = ts;
+    if (dt > 0.05) dt = 0.05;             // 切后台回来时限幅，避免瞬移
+    if (this.landscape) this.update(dt);  // 竖屏时游戏暂停
+    this.draw();
+    requestAnimationFrame(t => this.loop(t));
+  },
+
+  update(dt) {
+    // 1) 移动（摇杆 + 键盘，八方向归一化）
+    const j = this.ui.joystick, kb = this.keyboardDir();
+    let vx = j.dirX + kb.x, vy = j.dirY + kb.y;
+    const d = Math.hypot(vx, vy);
+    if (d > 0) {
+      vx /= d; vy /= d;
+      this.player.x += vx * this.player.speed * dt;
+      this.player.y += vy * this.player.speed * dt;
+      if (j.dirX === 0 && j.dirY === 0) {
+        this.player.facing = Math.abs(vx) > Math.abs(vy)
+          ? (vx > 0 ? 'right' : 'left')
+          : (vy > 0 ? 'down' : 'up');
+      }
+      this.clampPlayer();
+    }
+    this.updateCamera(dt, false);
+
+    // 2) 阶段 2：时间流逝，10 游戏分钟 ≈ 7 现实秒；到次日 2:00 强制昏倒
+    this.time.minutes += dt * this.TIME.minutesPerSecond;
+    if (this.time.minutes >= this.TIME.end) this.faint();
+
+    // 3) 主动作键长按计时 → 循环切换工具
+    const a = this.ui.actionBtn;
+    if (a.pressed && a.pointerId !== null && !a.longFired) {
+      a.hold += dt;
+      if (a.hold >= a.holdThreshold) {
+        a.longFired = true;
+        this.cycleTool();
+        this.showToast('已切换工具：' + a.label, 1.2);
+      }
+    }
+
+    // 4) 阶段 2：体力 ≤ 0 无法执行消耗体力的动作，按钮变灰
+    //    （三种工具的有效动作都消耗体力，故整体禁用主动作按钮）
+    a.disabled = this.energy <= 0;
+
+    // 5) 提示淡出
+    if (this.ui.toast.life > 0) this.ui.toast.life = Math.max(0, this.ui.toast.life - dt);
+    if (this.ui.alert.life > 0) this.ui.alert.life = Math.max(0, this.ui.alert.life - dt);
+  },
+
+  updateCamera(dt, instant) {
+    const maxX = Math.max(0, this.MAP.w - this.W);
+    const maxY = Math.max(0, this.MAP.h - this.H);
+    const tx = Math.max(0, Math.min(maxX, this.player.x - this.W * 0.5));
+    const ty = Math.max(0, Math.min(maxY, this.player.y - this.H * 0.58));
+    const k = instant ? 1 : Math.min(1, dt * 10);
+    this.camera.x += (tx - this.camera.x) * k;
+    this.camera.y += (ty - this.camera.y) * k;
+    this.camera.x = Math.max(0, Math.min(maxX, this.camera.x));
+    this.camera.y = Math.max(0, Math.min(maxY, this.camera.y));
+  },
+
+  clampPlayer() {
+    const hw = this.player.w / 2, hh = this.player.h / 2;
+    this.player.x = Math.max(hw, Math.min(this.MAP.w - hw, this.player.x));
+    this.player.y = Math.max(hh, Math.min(this.MAP.h - hh, this.player.y));
+  },
+
+  /* ======================= 昼夜光照（阶段 2） ======================= */
+  /* 按绝对分钟在关键帧之间线性插值，返回叠色与透明度 */
+  getLight() {
+    const keys = this.TIME.lightKeys, m = this.time.minutes;
+    let a = keys[0], b = keys[keys.length - 1];
+    if (m <= keys[0][0]) b = a;
+    else if (m >= keys[keys.length - 1][0]) a = b;
+    else {
+      for (let i = 0; i < keys.length - 1; i++) {
+        if (m >= keys[i][0] && m <= keys[i + 1][0]) { a = keys[i]; b = keys[i + 1]; break; }
+      }
+    }
+    const span = b[0] - a[0];
+    const t = span <= 0 ? 0 : (m - a[0]) / span;
+    const mix = (x, y) => Math.round(x + (y - x) * t);
+    return {
+      r: mix(a[1][0], b[1][0]),
+      g: mix(a[1][1], b[1][1]),
+      b: mix(a[1][2], b[1][2]),
+      alpha: a[2] + (b[2] - a[2]) * t
+    };
+  },
+
+  /* ======================= 农事逻辑（阶段 1 闭环 + 阶段 2 体力） ======================= */
+  showToast(text, dur) {
+    this.ui.toast.text = text;
+    this.ui.toast.max = dur || 1.8;
+    this.ui.toast.life = this.ui.toast.max;
+  },
+
+  showAlert(text, dur) {
+    this.ui.alert.text = text;
+    this.ui.alert.max = dur || 2.6;
+    this.ui.alert.life = this.ui.alert.max;
+  },
+
+  cycleTool() {
+    this.ui.toolIdx = (this.ui.toolIdx + 1) % this.ui.tools.length;
+  },
+
+  getTargetCell() {
+    const T = this.MAP.tile;
+    const col = Math.floor(this.player.x / T);
+    const row = Math.floor(this.player.y / T);
+    const off = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }[this.player.facing];
+    const c = col + off[0], r = row + off[1];
+    if (c < 0 || c >= this.MAP.cols || r < 0 || r >= this.MAP.rows) return null;
+    const idx = r * this.MAP.cols + c;
+    return { c: c, r: r, idx: idx, tile: this.grid[idx] };
+  },
+
+  /* 主动作：对目标格执行当前工具；阶段 2 起所有有效动作都扣体力 */
+  doAction() {
+    if (this.energy <= 0) { this.showToast('体力耗尽，去睡觉吧'); return; }
+    const cell = this.getTargetCell();
+    if (!cell) { this.showToast('前面已经到农场边界了'); return; }
+    const t = cell.tile, tool = this.ui.tools[this.ui.toolIdx].id;
+
+    if (tool === 'hoe') {
+      if (!t.tilled) {
+        if (this.energy < 2) { this.showToast('体力不足，先去睡觉吧'); return; }
+        t.tilled = true; t.watered = false;
+        this.energy -= 2;                       // 锄地 -2
+        this.showToast('开垦了一块地  -2 体力');
+      } else if (t.crop) {
+        this.showToast('这里已经有作物了');
+      } else {
+        this.showToast('这块地已经锄过了');      // 不重复锄、不扣体力
+      }
+    } else if (tool === 'can') {
+      if (t.tilled && !t.watered) {
+        if (this.energy < 1) { this.showToast('体力不足，先去睡觉吧'); return; }
+        t.watered = true;
+        this.energy -= 1;                       // 浇水 -1
+        this.showToast('浇好了水  -1 体力');
+      } else if (!t.tilled) {
+        this.showToast('要先用锄头开垦');
+      } else {
+        this.showToast('这块地今天已经浇过了');
+      }
+    } else if (tool === 'hand') {
+      if (t.crop && t.crop.mature) {
+        const info = CROPS[t.crop.type];
+        this.economy.gold += info.sell;
+        t.crop = null; t.tilled = true; t.watered = false;
+        this.energy -= 1;                       // 阶段 2：收获 -1
+        this.showToast('收获' + info.name + '  +' + info.sell + 'g  -1 体力');
+      } else if (t.crop) {
+        this.showToast('还没成熟，再睡几觉吧');
+      } else {
+        this.showToast('这里没有可收获的作物');
+      }
+    }
+  },
+
+  /* 种子袋：阶段 2 仍只有防风草；种植不消耗体力 */
+  plantSeed() {
+    if (this.ui.toolIdx !== 0) { this.showToast('先切到「锄头」再种植'); return; }
+    const cell = this.getTargetCell();
+    if (!cell) { this.showToast('前面没有可种植的地块'); return; }
+    const t = cell.tile;
+    if (!t.tilled) { this.showToast('目标格要先用锄头开垦'); return; }
+    if (t.crop) { this.showToast('这块地已经有作物了'); return; }
+    const info = CROPS.parsnip;
+    if (this.economy.gold < info.price) { this.showToast('金币不够买种子'); return; }
+    this.economy.gold -= info.price;
+    t.crop = { type: 'parsnip', daysGrown: 0, mature: false };
+    this.showToast('种下' + info.name + '  -' + info.price + 'g（' + info.days + ' 天成熟）');
+  },
+
+  /* 统一的过夜结算：生长、清浇水、天数+1、时间回 6:00、按系数恢复体力 */
+  endDay(recoveryRatio, reason) {
+    let grown = 0, matured = 0;
+    for (let i = 0; i < this.grid.length; i++) {
+      const t = this.grid[i], crop = t.crop;
+      if (t.watered && crop && !crop.mature) {
+        crop.daysGrown += 1;
+        grown++;
+        if (crop.daysGrown >= CROPS[crop.type].days) { crop.mature = true; matured++; }
+      }
+      t.watered = false;
+    }
+    this.energy = Math.round(this.maxEnergy * recoveryRatio);
+    this.time.day += 1;
+    this.time.minutes = this.TIME.start;
+    this.showToast('第 ' + this.time.day + ' 天：' + grown + ' 株生长，' +
+                   matured + ' 株成熟 · ' + reason, 2.8);
+  },
+
+  /* 睡觉：24:00 前回满；24:00–2:00 只回一半 */
+  sleep() {
+    const late = this.time.minutes >= this.TIME.lateAt;
+    this.endDay(late ? 0.5 : 1, late ? '24 点后入睡，体力恢复一半' : '体力回满');
+  },
+
+  /* 2:00 强制昏倒：直接进入下一天，体力只恢复到一半 */
+  faint() {
+    this.endDay(0.5, '体力恢复一半');
+    this.showAlert('你昏倒了……', 3.0);
+  },
+
+  /* ======================= 绘制 ======================= */
+  draw() {
+    const ctx = this.ctx;
+    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    ctx.clearRect(0, 0, this.W, this.H);
+    if (!this.landscape) { this.drawPortraitMask(); return; }
+    this.drawGround();
+    this.drawPlayer();
+    this.drawLighting();                 // 阶段 2：昼夜叠色 + 夜晚光晕（作用于世界，不影响 UI）
+    this.drawTargetCell();               // 光照之后重画黄框，保证夜里也能看清目标格
+    this.drawJoystick();
+    this.drawWidgets();
+    this.drawActionBtn();
+    this.drawHud();
+    this.drawToast();
+    this.drawAlert();
+  },
+
+  drawGround() {
+    const ctx = this.ctx, T = this.MAP.tile;
+    ctx.fillStyle = '#5d8a4d';
+    ctx.fillRect(0, 0, this.W, this.H);
+    const c0 = Math.max(0, Math.floor(this.camera.x / T));
+    const c1 = Math.min(this.MAP.cols - 1, Math.floor((this.camera.x + this.W) / T));
+    const r0 = Math.max(0, Math.floor(this.camera.y / T));
+    const r1 = Math.min(this.MAP.rows - 1, Math.floor((this.camera.y + this.H) / T));
+
+    for (let r = r0; r <= r1; r++) {
+      for (let c = c0; c <= c1; c++) {
+        const t = this.grid[r * this.MAP.cols + c];
+        const sx = Math.round(c * T - this.camera.x);
+        const sy = Math.round(r * T - this.camera.y);
+
+        ctx.fillStyle = (r + c) % 2 ? '#79b463' : '#74ae5e';
+        ctx.fillRect(sx, sy, T, T);
+        ctx.fillStyle = 'rgba(38,105,48,0.30)';
+        ctx.fillRect(sx + (c * 7 + r * 3) % 22, sy + (r * 11 + c * 5) % 24, 3, 5);
+
+        if (t.tilled) {
+          ctx.fillStyle = t.watered ? '#46301e' : '#6b4a2f';
+          ctx.fillRect(sx + 1, sy + 1, T - 2, T - 2);
+          ctx.fillStyle = t.watered ? 'rgba(20,12,7,0.45)' : 'rgba(40,24,12,0.30)';
+          for (let k = 0; k < 3; k++) ctx.fillRect(sx + 4, sy + 7 + k * 8, T - 8, 2);
+          if (t.watered) {
+            ctx.fillStyle = 'rgba(120,170,200,0.25)';
+            ctx.fillRect(sx + 6, sy + 5, 4, 2);
+            ctx.fillRect(sx + 21, sy + 19, 4, 2);
+          }
+        }
+        ctx.strokeStyle = 'rgba(255,255,255,0.06)';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(sx + 0.5, sy + 0.5, T, T);
+        if (t.crop) this.drawCrop(sx, sy, t.crop);
+      }
+    }
+    ctx.strokeStyle = '#8a6a42'; ctx.lineWidth = 4;
+    ctx.strokeRect(-this.camera.x, -this.camera.y, this.MAP.w, this.MAP.h);
+  },
+
+  drawCrop(sx, sy, crop) {
+    const ctx = this.ctx, cx = sx + 16, base = sy + 27;
+    if (crop.mature) {
+      ctx.fillStyle = '#3e8f45';
+      ctx.fillRect(cx - 8, base - 16, 3, 10);
+      ctx.fillRect(cx + 5, base - 16, 3, 10);
+      ctx.fillRect(cx - 2, base - 19, 4, 12);
+      ctx.fillStyle = '#e9c46a';
+      ctx.beginPath();
+      ctx.moveTo(cx - 6, base - 8); ctx.lineTo(cx + 6, base - 8);
+      ctx.lineTo(cx + 2, base + 3); ctx.lineTo(cx - 2, base + 3);
+      ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#c98f3a'; ctx.fillRect(cx - 2, base - 6, 4, 2);
+      ctx.fillStyle = '#fff0b8'; ctx.fillRect(cx - 4, base - 6, 2, 3);
+      return;
+    }
+    if (crop.daysGrown >= 2) {
+      ctx.fillStyle = '#4a9d4f';
+      ctx.fillRect(cx - 2, base - 14, 4, 14);
+      ctx.beginPath();
+      ctx.ellipse(cx - 7, base - 12, 7, 4, -0.4, 0, Math.PI * 2); ctx.fill();
+      ctx.ellipse(cx + 7, base - 10, 7, 4, 0.4, 0, Math.PI * 2); ctx.fill();
+      ctx.ellipse(cx, base - 17, 5, 4, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.18)'; ctx.fillRect(cx - 1, base - 13, 2, 9);
+    } else {
+      ctx.fillStyle = '#68b96a';
+      ctx.fillRect(cx - 1, base - 6, 2, 6);
+      ctx.beginPath();
+      ctx.ellipse(cx - 4, base - 6, 4, 2.5, -0.5, 0, Math.PI * 2); ctx.fill();
+      ctx.ellipse(cx + 4, base - 5, 4, 2.5, 0.5, 0, Math.PI * 2); ctx.fill();
+    }
+  },
+
+  drawTargetCell() {
+    const cell = this.getTargetCell();
+    if (!cell) return;
+    const ctx = this.ctx, T = this.MAP.tile;
+    const sx = Math.round(cell.c * T - this.camera.x);
+    const sy = Math.round(cell.r * T - this.camera.y);
+    ctx.save();
+    ctx.fillStyle = 'rgba(255,214,92,0.16)';
+    ctx.fillRect(sx, sy, T, T);
+    ctx.strokeStyle = '#ffd65c'; ctx.lineWidth = 2;
+    ctx.strokeRect(sx + 1, sy + 1, T - 2, T - 2);
+    ctx.restore();
+  },
+
+  drawPlayer() {
+    const ctx = this.ctx;
+    const cx = Math.round(this.player.x - this.camera.x);
+    const cy = Math.round(this.player.y - this.camera.y);
+    const L = cx - 16, T = cy - 16;
+
+    ctx.fillStyle = 'rgba(0,0,0,0.20)';
+    ctx.beginPath(); ctx.ellipse(cx, cy + 14, 12, 4, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#3b4a6b';
+    ctx.fillRect(L + 8, T + 23, 6, 8); ctx.fillRect(L + 18, T + 23, 6, 8);
+    ctx.fillStyle = '#4e7ac7'; ctx.fillRect(L + 6, T + 12, 20, 13);
+    ctx.fillStyle = '#e8c9a0';
+    ctx.fillRect(L + 10, T + 10, 4, 5); ctx.fillRect(L + 18, T + 10, 4, 5);
+    ctx.fillStyle = '#f2cf9e'; ctx.fillRect(L + 8, T + 2, 16, 11);
+    ctx.fillStyle = '#6b4423';
+    ctx.fillRect(L + 7, T + 1, 18, 4); ctx.fillRect(L + 7, T + 4, 3, 5);
+    const ex = this.player.facing === 'left' ? -2 : (this.player.facing === 'right' ? 2 : 0);
+    const ey = this.player.facing === 'up' ? -1 : 0;
+    ctx.fillStyle = '#2b2b2b';
+    if (this.player.facing !== 'up') {
+      ctx.fillRect(L + 11 + ex, T + 7 + ey, 2, 2);
+      ctx.fillRect(L + 19 + ex, T + 7 + ey, 2, 2);
+    }
+    ctx.strokeStyle = 'rgba(0,0,0,0.35)'; ctx.lineWidth = 1;
+    ctx.strokeRect(L + 0.5, T + 0.5, 31, 31);
+
+    const colors = { 0: '#a4713a', 1: '#5fa8d3', 2: '#e8c9a0' };
+    ctx.fillStyle = colors[this.ui.toolIdx];
+    ctx.fillRect(L + 25, T + 16, 6, 9);
+  },
+
+  /* 阶段 2：昼夜叠色；夜晚在小人周围补一圈微弱可见范围 */
+  drawLighting() {
+    const ctx = this.ctx, L = this.getLight();
+    ctx.save();
+    ctx.fillStyle = 'rgba(' + L.r + ',' + L.g + ',' + L.b + ',' + L.alpha.toFixed(3) + ')';
+    ctx.fillRect(0, 0, this.W, this.H);
+
+    if (L.alpha > 0.30) {
+      const px = this.player.x - this.camera.x;
+      const py = this.player.y - this.camera.y;
+      // 中心暖色微光，向外衰减为透明 → 小人周围相对可见
+      const glow = ctx.createRadialGradient(px, py, 18, px, py, 155);
+      glow.addColorStop(0, 'rgba(255,226,150,0.18)');
+      glow.addColorStop(1, 'rgba(255,226,150,0)');
+      ctx.fillStyle = glow;
+      ctx.fillRect(0, 0, this.W, this.H);
+      // 外围再压暗一层，强化「夜色中的可视圈」
+      const outer = L.alpha - 0.30;
+      const vignette = ctx.createRadialGradient(px, py, 95, px, py, Math.max(this.W, this.H) * 0.75);
+      vignette.addColorStop(0, 'rgba(4,8,26,0)');
+      vignette.addColorStop(1, 'rgba(4,8,26,' + (outer * 0.7).toFixed(3) + ')');
+      ctx.fillStyle = vignette;
+      ctx.fillRect(0, 0, this.W, this.H);
+    }
+    ctx.restore();
+  },
+
+  /* 圆角矩形辅助（不依赖 ctx.roundRect，兼容旧版手机浏览器） */
+  rr(ctx, x, y, w, h, r) {
+    if (w <= 0 || h <= 0) { ctx.beginPath(); return; }  // 体力为 0 时宽度为 0
+    r = Math.min(r, w / 2, h / 2);
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  },
+
+  drawJoystick() {
+    const ctx = this.ctx, j = this.ui.joystick;
+    ctx.save();
+    ctx.globalAlpha = j.active ? 0.55 : 0.32;
+    ctx.fillStyle = '#0d1b12';
+    ctx.beginPath(); ctx.arc(j.cx, j.cy, j.baseR, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(j.cx, j.cy, j.baseR, 0, Math.PI * 2); ctx.stroke();
+    ctx.globalAlpha = j.active ? 0.9 : 0.6;
+    ctx.fillStyle = '#dfe9df';
+    ctx.beginPath(); ctx.arc(j.kx, j.ky, j.knobR, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+    ctx.beginPath(); ctx.arc(j.kx, j.ky, j.knobR, 0, Math.PI * 2); ctx.stroke();
+    ctx.restore();
+  },
+
+  drawWidgets() {
+    const ctx = this.ctx;
+    for (const w of this.ui.widgets) {
+      const pressed = this.ui.pressedWidgets.has(w.id);
+      ctx.save();
+      ctx.globalAlpha = pressed ? 0.95 : 0.78;
+      ctx.fillStyle = pressed ? '#c9873c' : '#2f4a34';
+      ctx.strokeStyle = '#ffe6b0'; ctx.lineWidth = 2;
+      if (w.shape === 'circle') {
+        ctx.beginPath(); ctx.arc(w.cx, w.cy, w.r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      } else {
+        this.rr(ctx, w.x, w.y, w.w, w.h, 9); ctx.fill(); ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = '#fff8e7';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      if (w.id === 'toolSwitch') {
+        ctx.font = 'bold 20px "WenQuanYi Micro Hei", sans-serif';
+        ctx.fillText(w.label, w.cx, w.cy - 1);
+        ctx.font = '10px "WenQuanYi Micro Hei", sans-serif';
+        ctx.fillStyle = 'rgba(255,255,255,0.7)';
+        ctx.fillText('换', w.cx, w.cy + 13);
+      } else if (w.id === 'seedBag') {
+        ctx.font = 'bold 14px "WenQuanYi Micro Hei", sans-serif';
+        ctx.fillText('种子袋 · 防风草 20g', w.x + w.w / 2, w.y + 15);
+        ctx.font = '11px "WenQuanYi Micro Hei", sans-serif';
+        ctx.fillStyle = 'rgba(255,255,255,0.7)';
+        ctx.fillText('手持锄头对准耕地点击种植', w.x + w.w / 2, w.y + 30);
+      } else if (w.id === 'sleep') {
+        ctx.font = 'bold 14px "WenQuanYi Micro Hei", sans-serif';
+        ctx.fillText('睡觉 → 下一天', w.x + w.w / 2, w.y + w.h / 2);
+      }
+      ctx.restore();
+    }
+  },
+
+  drawActionBtn() {
+    const ctx = this.ctx, a = this.ui.actionBtn;
+    ctx.save();
+    const r = a.pressed ? a.r - 2 : a.r;
+    ctx.globalAlpha = a.disabled ? 0.4 : (a.pressed ? 0.95 : 0.72);
+    ctx.fillStyle = a.pressed ? '#c9873c' : '#8a5a2b';
+    ctx.beginPath(); ctx.arc(a.cx, a.cy, r, 0, Math.PI * 2); ctx.fill();
+    ctx.lineWidth = 3; ctx.strokeStyle = '#ffe6b0';
+    ctx.beginPath(); ctx.arc(a.cx, a.cy, r, 0, Math.PI * 2); ctx.stroke();
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = '#fff8e7';
+    ctx.font = 'bold 17px "WenQuanYi Micro Hei", sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(a.label, a.cx, a.cy);
+    if (a.pressed && a.pointerId !== null && !a.longFired) {
+      ctx.strokeStyle = '#ffd65c'; ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(a.cx, a.cy, r + 6, -Math.PI / 2,
+              -Math.PI / 2 + Math.PI * 2 * (a.hold / a.holdThreshold));
+      ctx.stroke();
+    }
+    ctx.font = '11px "WenQuanYi Micro Hei", sans-serif';
+    ctx.fillStyle = 'rgba(255,255,255,0.75)';
+    ctx.fillText('短按用 · 长按换', a.cx, a.cy - a.r - 16);
+    if (a.disabled) {
+      ctx.fillStyle = '#ffb4a0';
+      ctx.fillText('体力耗尽', a.cx, a.cy - a.r - 32);
+    }
+    ctx.restore();
+  },
+
+  drawHud() {
+    const ctx = this.ctx;
+    // 左上：金币
+    ctx.fillStyle = 'rgba(0,0,0,0.42)';
+    this.rr(ctx, 10, 10, 158, 32, 8); ctx.fill();
+    ctx.fillStyle = '#ffd65c';
+    ctx.font = 'bold 15px "WenQuanYi Micro Hei", sans-serif';
+    ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.fillText('金币  ' + this.economy.gold + 'g', 22, 26);
+
+    // 左上：体力绿条
+    ctx.fillStyle = 'rgba(0,0,0,0.42)';
+    this.rr(ctx, 10, 48, 158, 20, 6); ctx.fill();
+    const ratio = Math.max(0, this.energy / this.maxEnergy);
+    ctx.fillStyle = ratio > 0.3 ? '#63c46a' : '#e07a4a';
+    this.rr(ctx, 13, 51, 152 * ratio, 14, 4); ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '11px "WenQuanYi Micro Hei", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('体力 ' + this.energy + '/' + this.maxEnergy, 89, 58);
+
+    // 右上：第 X 天 · 季节 · HH:MM（≥24:00 标注「次日」）
+    const m = Math.floor(this.time.minutes);
+    const hh = Math.floor(m / 60), mm = m % 60;
+    const pad = n => (n < 10 ? '0' : '') + n;
+    const clock = hh >= 24 ? '次日 ' + pad(hh - 24) + ':' + pad(mm)
+                           : pad(hh) + ':' + pad(mm);
+    ctx.fillStyle = 'rgba(0,0,0,0.42)';
+    this.rr(ctx, this.W - 186, 10, 176, 32, 8); ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 13px "WenQuanYi Micro Hei", sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('第 ' + this.time.day + ' 天 · 春 · ' + clock, this.W - 98, 26);
+
+    // 底部中间：当前工具 + 目标格提示
+    ctx.fillStyle = 'rgba(0,0,0,0.35)';
+    this.rr(ctx, this.W / 2 - 92, this.H - 40, 184, 28, 8); ctx.fill();
+    ctx.fillStyle = '#fff8e7';
+    ctx.font = '12px "WenQuanYi Micro Hei", sans-serif';
+    ctx.fillText('手持：' + this.ui.actionBtn.label + ' · 黄框为目标格', this.W / 2, this.H - 26);
+  },
+
+  drawToast() {
+    const t = this.ui.toast;
+    if (t.life <= 0 || !t.text) return;
+    const ctx = this.ctx;
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, t.life / 0.4);
+    ctx.font = 'bold 14px "WenQuanYi Micro Hei", sans-serif';
+    const w = Math.min(this.W - 40, ctx.measureText(t.text).width + 36);
+    ctx.fillStyle = 'rgba(0,0,0,0.66)';
+    this.rr(ctx, this.W / 2 - w / 2, 92, w, 32, 9); ctx.fill();
+    ctx.fillStyle = '#ffe6b0';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(t.text, this.W / 2, 108);
+    ctx.restore();
+  },
+
+  /* 阶段 2：昏倒等事件的居中大字提示 */
+  drawAlert() {
+    const a = this.ui.alert;
+    if (a.life <= 0 || !a.text) return;
+    const ctx = this.ctx;
+    ctx.save();
+    const k = Math.min(1, a.life / 0.4);
+    ctx.globalAlpha = k;
+    ctx.fillStyle = 'rgba(8,10,24,0.72)';
+    ctx.fillRect(0, this.H / 2 - 46, this.W, 92);
+    ctx.fillStyle = '#ffe6b0';
+    ctx.font = 'bold 30px "WenQuanYi Micro Hei", sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(a.text, this.W / 2, this.H / 2 - 8);
+    ctx.font = '14px "WenQuanYi Micro Hei", sans-serif';
+    ctx.fillStyle = 'rgba(255,255,255,0.78)';
+    ctx.fillText('体力只恢复了一半，早点睡吧', this.W / 2, this.H / 2 + 26);
+    ctx.restore();
+  },
+
+  drawPortraitMask() {
+    const ctx = this.ctx, cx = this.W / 2, cy = this.H / 2;
+    ctx.fillStyle = 'rgba(12,18,24,0.96)';
+    ctx.fillRect(0, 0, this.W, this.H);
+    ctx.save();
+    ctx.translate(cx, cy - 44); ctx.rotate(-0.45);
+    ctx.fillStyle = '#24313c'; ctx.strokeStyle = '#dce8dc'; ctx.lineWidth = 3;
+    ctx.rect(-26, -46, 52, 92); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#79b463'; ctx.fillRect(-20, -38, 40, 70);
+    ctx.fillStyle = '#dce8dc'; ctx.fillRect(-8, -42, 16, 3);
+    ctx.restore();
+    const a2 = Math.PI * 1.25;
+    ctx.strokeStyle = '#ffd479'; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.arc(cx, cy - 44, 68, -0.2, a2); ctx.stroke();
+    const ex = cx + 68 * Math.cos(a2), ey = cy - 44 + 68 * Math.sin(a2);
+    ctx.save();
+    ctx.translate(ex, ey); ctx.rotate(a2 + Math.PI / 2);
+    ctx.fillStyle = '#ffd479';
+    ctx.beginPath(); ctx.moveTo(0, -9); ctx.lineTo(8, 7); ctx.lineTo(-8, 7); ctx.closePath(); ctx.fill();
+    ctx.restore();
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 24px "WenQuanYi Micro Hei", sans-serif';
+    ctx.fillText('请横屏游玩', cx, cy + 62);
+    ctx.fillStyle = 'rgba(255,255,255,0.65)';
+    ctx.font = '14px "WenQuanYi Micro Hei", sans-serif';
+    ctx.fillText('旋转手机至横屏后自动继续', cx, cy + 92);
+  }
+};
+
+Game.init();
+</script>
+</body>
+</html>
