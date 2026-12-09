@@ -1,0 +1,8 @@
+ANDROID SDK : /usr/local/lib/android/sdk
+build-tools : /usr/local/lib/android/sdk/build-tools/37.0.0
+platform    : /usr/local/lib/android/sdk/platforms/android-34
+app/src/main/AndroidManifest.xml: error: <manifest> must have a 'package' attribute.
+app/src/main/AndroidManifest.xml:2: error: <manifest> tag is missing 'package' attribute.
+BUILD_RESULT=failure
+UPLOAD ref 200 
+UPLOAD skip missing apk/app-debug.apk
