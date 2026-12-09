@@ -57,8 +57,8 @@ jobs:
 
             (
               set -e
-              echo "=== 1. 下载项目包 ==="
-              curl -fsSL -o lawn-project.zip "https://raw.githubusercontent.com/$REPO/main/lawn-project.zip"
+              echo "=== 1. 读取项目包（走接口，避开 CDN 缓存） ==="
+              python3 -c "import base64,json,os,urllib.request;repo=os.environ['REPO'];tok=os.environ['GH_TOKEN'];u='https://api.github.com/repos/%s/contents/lawn-project.zip?ref=main'%repo;r=urllib.request.Request(u,headers={'Authorization':'Bearer '+tok,'Accept':'application/vnd.github+json','User-Agent':'lawn-builder'});d=json.load(urllib.request.urlopen(r,timeout=60));open('lawn-project.zip','wb').write(base64.b64decode(d['content']));print('项目包字节:',os.path.getsize('lawn-project.zip'))"
               mkdir -p src
               unzip -o lawn-project.zip -d src
               test -f src/lib/main.dart
