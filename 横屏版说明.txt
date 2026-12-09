@@ -1,0 +1,89 @@
+《草坪铲铲：植物防线》横屏精绘 · 版本与签名一致版
+
+一、这次解决的两个硬问题
+
+1) 签名一致性
+之前每次云端构建都在全新机器上进行，Flutter 会随机生成一个
+「Android Debug」调试密钥，导致每版 APK 签名都不同，手机只能
+卸载重装，不能直接覆盖升级。实测两个历史包：
+  竖屏版  SHA256 27:45:C5:62:EA:F1:8A:7F:DD:23:7B:BC:7E:B1:1F:82:60:A7:6F:A9:69:81:B5:D0:52:41:73:39:3D:14:CE:43
+  横屏版  SHA256 FF:66:47:FD:E0:F7:1E:FA:D8:73:82:0C:6E:36:F6:99:0C:71:49:3E:05:E0:3F:87:B4:00:BD:34:EF:B3:EC:83
+两者完全不同，确认了签名漂移。
+
+现在改为固定密钥签名：
+  证书 SHA256
+  4C:2F:60:51:52:CF:87:83:A5:E3:5D:C5:79:AF:A3:E6:6E:31:EC:67:F2:56:D5:0A:2E:06:31:03:34:C3:5E:22
+  主体 CN=Lawn Shovel Defense, OU=Self Test, O=Yuanbao, C=CN
+  应用 ID com.example.lawnshovel.lawn_shovel_defense
+构建流程先剥离 Gradle 生成的随机调试签名，再用固定密钥重新签名，
+并在构建机里做三重校验：
+  apksigner verify --print-certs 比对证书指纹
+  v1 / v2 / v3 签名方案全部为 true
+  aapt2 dump badging 回读 versionCode / versionName
+任一不符即让构建失败，不会产出错误包。
+
+跨构建实证（连续两次云端构建，源码与配置完全不变）
+  构建 7  证书指纹 4C2F6051…C35E22  versionName 1.1.0
+  构建 8  证书指纹 4C2F6051…C35E22  versionName 1.1.0
+  结论：两次签名完全一致，versionCode 由 7 递增到 8，
+        versionName 均为 1.1.0，云端校验均输出「版本与签名校验全部通过」。
+  因此后续新包可以直接覆盖安装，无需卸载。
+
+⚠️ 首次安装本版需先卸载旧版（旧版是随机 debug 签名）。
+   装好本版之后，后续每次新包都能直接覆盖升级。
+
+2) 版本号正确性
+  versionName 固定 1.1.0（pubspec.yaml 同步为 1.1.0+1）
+  versionCode 取构建号 GITHUB_RUN_NUMBER，每次构建严格递增
+  本次交付包 versionCode = 8
+  APK 内显示的版本、构建号、签名指纹通过 --dart-define 由
+  构建流程注入，与安装包真实属性一一对应，不再是硬编码
+  aapt2 实测输出：
+    package: name='com.example.lawnshovel.lawn_shovel_defense'
+             versionCode='8' versionName='1.1.0' ...
+  仓库 apk/版本与签名信息.txt 记录每次构建的完整核对信息
+
+二、这一轮继续打磨（纯代码，零图片、零第三方包）
+- 右侧新增「经济节奏」：天空阳光 10 秒倒计时、向日葵 24 秒
+  产出进度，都是实时进度条＋剩余秒数
+- 右侧新增「版本与签名」核对卡：应用版本、构建号、证书指纹
+  短码、固定签名状态；底部商店标识也显示版本短码
+- 左侧选中/待种植卡新增 2×2 属性网格：生命、攻击、射程、
+  攻速，外加一行特性说明（产阳光 / 坦克 / 普通单位）
+- 植物血条按血量变色：>60% 绿、30~60% 黄、<30% 橙红
+- 战斗阶段商店卡显示「战斗中锁定」，不再只靠灰化
+- 保留上一轮全部内容：横幅、结算卡、飘字、命中泛白、
+  炮口闪光、阳光下落、危险区、射程虚线、列号条、失败统计
+
+三、屏幕适配与分区
+锁定左/右横屏 + 沉浸式全屏；MediaQuery 读取真实分辨率与
+挖孔屏安全区，按短边分紧凑/标准/宽屏三档，再按宽高比补偿
+侧栏；棋盘按可用空间取最小格边，任何分辨率不溢出。
+顶部状态条 / 左侧备战席 / 中央 6×8 草坪 / 右侧敌情 /
+底部商店，保持横屏自走棋观感。角色与地图全部由
+Container、BoxDecoration、Text、CustomPainter 绘制。
+
+四、依赖与核心循环
+- 仅 dart:async、package:flutter/material.dart、
+  package:flutter/services.dart（Flutter SDK 内置）
+- setState 管理状态，Timer.periodic 每 100ms 驱动，dispose 取消
+- 备战 / 战斗 / 失败，双经济、最多 3 株、清波利息、失败重开不变
+
+五、私钥安全（请务必看）
+固定密钥以 base64 存放在仓库 signing/keystore.base64.txt，
+构建时解码到临时目录使用，不写进 APK。因为仓库是公开的，
+这把私钥不具任何安全性，仅用于「自己手机上能覆盖升级」。
+切勿用于应用商店上架或对外正式分发。建议二选一：
+  A. 把仓库设为 Private（Settings → 最底部 Change visibility）
+  B. 升级为 Secret：把 signing/keystore.base64.txt 的内容
+     粘贴成名为 LAWN_KEYSTORE_B64 的仓库 Secret，然后删除
+     signing/ 目录。工作流会自动优先读取 Secret。
+正式发布时请另建一把自己保管的密钥替换。
+
+六、重新出包
+上传 lawn-project.zip 到仓库根目录自动触发构建，或在
+Actions 页面点「Run workflow」手动触发，产物：
+  apk/草坪铲铲-植物防线.apk
+  apk/版本与签名信息.txt
+  apk/lawn-build-log.txt
+构建流程会备份并还原 lib/main.dart 与 pubspec.yaml，不改游戏代码。
