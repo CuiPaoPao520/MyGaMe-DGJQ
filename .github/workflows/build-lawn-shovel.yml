@@ -1,7 +1,6 @@
-# 《草坪铲铲：植物防线》专用构建配置
-# 位置：仓库 .github/workflows/build-lawn-shovel.yml
-# 与仓库原有流程互不干扰，仅当上传/更新 lawn-project.zip 时触发。
-# 产物是 Flutter 原生安卓工程打出的 APK，不是网页套壳。
+# 《草坪铲铲：植物防线》专用构建配置（不依赖任何 Action）
+# 由助手直接推送，手动或上传 lawn-project.zip 时触发。
+# 产物 APK 与构建日志回写到仓库 apk/ 目录，手机浏览器可直接下载。
 
 name: 构建草坪铲铲 APK
 
@@ -18,55 +17,87 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: 检出仓库
-        uses: actions/checkout@v4
-
-      - name: 解压 Flutter 项目包
+      - name: 下载项目包、安装 Flutter 并编译 APK
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
         run: |
-          mkdir -p src
-          unzip -o lawn-project.zip -d src
-          test -f src/lib/main.dart || { echo "项目包结构不对：缺少 lib/main.dart"; exit 1; }
-          ls -l src
+            set +e
+            # 把产物上传到仓库 apk/ 目录（该路径不会触发原有工作流，也不会循环触发本工作流）
+            cat > /tmp/upload.py <<'PYEOF'
+            import base64, json, os, sys, urllib.parse, urllib.request, urllib.error
+            src, name = sys.argv[1], sys.argv[2]
+            token, repo = os.environ['GH_TOKEN'], os.environ['REPO']
+            base = 'https://api.github.com/repos/%s/contents/apk/%s' % (repo, urllib.parse.quote(name))
+            hdr = {'Authorization': 'Bearer ' + token, 'Accept': 'application/vnd.github+json',
+                   'User-Agent': 'lawn-builder', 'Content-Type': 'application/json'}
+            def req(url, method='GET', body=None):
+                data = json.dumps(body).encode() if body is not None else None
+                r = urllib.request.Request(url, data=data, headers=hdr, method=method)
+                try:
+                    with urllib.request.urlopen(r, timeout=180) as resp:
+                        return resp.status, json.load(resp)
+                except urllib.error.HTTPError as e:
+                    try:
+                        return e.code, json.load(e)
+                    except Exception:
+                        return e.code, {}
+            code, cur = req(base)
+            sha = cur.get('sha') if code == 200 and isinstance(cur, dict) else None
+            body = {'message': '自动构建产物: ' + name,
+                    'content': base64.b64encode(open(src, 'rb').read()).decode(),
+                    'branch': 'main'}
+            if sha:
+                body['sha'] = sha
+            code, res = req(base, 'PUT', body)
+            print('UPLOAD', name, 'HTTP', code, res.get('message', ''), flush=True)
+            sys.exit(0 if code in (200, 201) else 1)
+            PYEOF
 
-      - name: 安装 Flutter
-        uses: subosito/flutter-action@v2
-        with:
-          flutter-version: '3.24.5'
-          channel: 'stable'
+            (
+              set -e
+              echo "=== 1. 下载项目包 ==="
+              curl -fsSL -o lawn-project.zip "https://raw.githubusercontent.com/$REPO/main/lawn-project.zip"
+              mkdir -p src
+              unzip -o lawn-project.zip -d src
+              test -f src/lib/main.dart
+              ls -l src
 
-      - name: 生成原生安卓工程并还原游戏代码
-        working-directory: src
-        run: |
-          cp lib/main.dart /tmp/main.dart
-          cp pubspec.yaml /tmp/pubspec.yaml
-          flutter create --platforms=android \
-            --project-name lawn_shovel_defense \
-            --org com.example.lawnshovel .
-          cp /tmp/main.dart lib/main.dart
-          cp /tmp/pubspec.yaml pubspec.yaml
-          sed -i 's/android:label="[^"]*"/android:label="草坪铲铲：植物防线"/' \
-            android/app/src/main/AndroidManifest.xml
-          yes | flutter doctor --android-licenses || true
+              echo "=== 2. 安装 Flutter 3.24.5 ==="
+              git clone --depth 1 -b 3.24.5 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+              export PATH="$RUNNER_TEMP/flutter/bin:$PATH"
+              J17=$(ls -d /usr/lib/jvm/*17* /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17*/x64 2>/dev/null | head -1)
+              if [ -n "$J17" ]; then export JAVA_HOME="$J17"; export PATH="$J17/bin:$PATH"; fi
+              export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+              export ANDROID_SDK_ROOT="$ANDROID_HOME"
+              echo "JAVA_HOME=$JAVA_HOME"
+              echo "ANDROID_HOME=$ANDROID_HOME"
+              java -version
+              flutter --version
 
-      - name: 获取依赖并编译发布包
-        working-directory: src
-        run: |
-          flutter pub get
-          flutter build apk --release
+              echo "=== 3. 生成原生安卓工程 ==="
+              cd src
+              cp lib/main.dart /tmp/main.dart
+              cp pubspec.yaml /tmp/pubspec.yaml
+              flutter create --platforms=android --project-name lawn_shovel_defense --org com.example.lawnshovel .
+              cp /tmp/main.dart lib/main.dart
+              cp /tmp/pubspec.yaml pubspec.yaml
+              sed -i 's/android:label="[^"]*"/android:label="草坪铲铲：植物防线"/' android/app/src/main/AndroidManifest.xml
+              yes | flutter doctor --android-licenses || true
 
-      - name: 上传安装包（在 Actions 页面下载）
-        uses: actions/upload-artifact@v4
-        with:
-          name: 草坪铲铲-植物防线
-          path: src/build/app/outputs/flutter-apk/app-release.apk
-          if-no-files-found: error
-
-      - name: 把安装包放回仓库（手机可直接下载）
-        run: |
-          cp src/build/app/outputs/flutter-apk/app-release.apk ./草坪铲铲-植物防线.apk
-          git config user.name "构建助手"
-          git config user.email "bot@users.noreply.github.com"
-          git add -f 草坪铲铲-植物防线.apk
-          git diff --cached --quiet && exit 0
-          git commit -m "自动生成草坪铲铲安装包" || exit 0
-          git push || true
+              echo "=== 4. 编译发布包 ==="
+              flutter pub get
+              flutter build apk --release
+              cd ..
+              ls -lh src/build/app/outputs/flutter-apk/app-release.apk
+            ) > /tmp/lawn-build.log 2>&1
+            RC=$?
+            echo "=== 构建日志末尾 ==="
+            tail -60 /tmp/lawn-build.log
+            python3 /tmp/upload.py /tmp/lawn-build.log lawn-build-log.txt || true
+            if [ $RC -ne 0 ]; then
+              echo "构建失败，日志已上传到 apk/lawn-build-log.txt"
+              exit $RC
+            fi
+            python3 /tmp/upload.py src/build/app/outputs/flutter-apk/app-release.apk 草坪铲铲-植物防线.apk
