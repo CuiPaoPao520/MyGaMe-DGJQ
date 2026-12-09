@@ -1,6 +1,9 @@
-# 《草坪铲铲：植物防线》专用构建配置（不依赖任何 Action）
-# 由助手直接推送，手动或上传 lawn-project.zip 时触发。
-# 产物 APK 与构建日志回写到仓库 apk/ 目录，手机浏览器可直接下载。
+# 《草坪铲铲：植物防线》专用构建配置
+# 关键保证：
+#  1) 固定签名密钥 → 每次构建证书一致，手机可直接覆盖升级
+#  2) versionName / versionCode 由构建号显式注入并回读校验
+#  3) APK 内显示的版本、构建号、签名指纹与安装包真实属性一致
+#  4) 构建完成后用 apksigner verify + aapt2 dump badging 做双重实证
 
 name: 构建草坪铲铲 APK
 
@@ -17,87 +20,222 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: 下载项目包、安装 Flutter 并编译 APK
+      - name: 编译、固定签名并回传安装包
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
+          # 可选：把密钥改存为同名 Secret 后，工作流会自动优先读取
+          LAWN_KS_B64: ${{ secrets.LAWN_KEYSTORE_B64 }}
         run: |
-            set +e
-            # 把产物上传到仓库 apk/ 目录（该路径不会触发原有工作流，也不会循环触发本工作流）
-            cat > /tmp/upload.py <<'PYEOF'
-            import base64, json, os, sys, urllib.parse, urllib.request, urllib.error
-            src, name = sys.argv[1], sys.argv[2]
-            token, repo = os.environ['GH_TOKEN'], os.environ['REPO']
-            base = 'https://api.github.com/repos/%s/contents/apk/%s' % (repo, urllib.parse.quote(name))
-            hdr = {'Authorization': 'Bearer ' + token, 'Accept': 'application/vnd.github+json',
-                   'User-Agent': 'lawn-builder', 'Content-Type': 'application/json'}
-            def req(url, method='GET', body=None):
-                data = json.dumps(body).encode() if body is not None else None
-                r = urllib.request.Request(url, data=data, headers=hdr, method=method)
-                try:
-                    with urllib.request.urlopen(r, timeout=180) as resp:
-                        return resp.status, json.load(resp)
-                except urllib.error.HTTPError as e:
-                    try:
-                        return e.code, json.load(e)
-                    except Exception:
-                        return e.code, {}
-            code, cur = req(base)
-            sha = cur.get('sha') if code == 200 and isinstance(cur, dict) else None
-            body = {'message': '自动构建产物: ' + name,
-                    'content': base64.b64encode(open(src, 'rb').read()).decode(),
-                    'branch': 'main'}
-            if sha:
-                body['sha'] = sha
-            code, res = req(base, 'PUT', body)
-            print('UPLOAD', name, 'HTTP', code, res.get('message', ''), flush=True)
-            sys.exit(0 if code in (200, 201) else 1)
-            PYEOF
+          set +e
+          cat > /tmp/gh_api.py <<'PYEOF'
+          import base64, json, os, sys, urllib.parse, urllib.request, urllib.error
+          repo, tok = os.environ['REPO'], os.environ['GH_TOKEN']
+          hdr = {'Authorization': 'Bearer ' + tok,
+                 'Accept': 'application/vnd.github+json',
+                 'User-Agent': 'lawn-builder', 'Content-Type': 'application/json'}
+          def read_text(path, out):
+              u = 'https://api.github.com/repos/%s/contents/%s?ref=main' % (repo, urllib.parse.quote(path))
+              r = urllib.request.Request(u, headers=hdr)
+              d = json.load(urllib.request.urlopen(r, timeout=90))
+              raw = base64.b64decode(d['content'])
+              open(out, 'wb').write(raw)
+              print('读取', path, len(raw), '字节', flush=True)
+          def upload(src, name):
+              base = 'https://api.github.com/repos/%s/contents/apk/%s' % (repo, urllib.parse.quote(name))
+              def req(url, method='GET', body=None):
+                  data = json.dumps(body).encode() if body is not None else None
+                  r = urllib.request.Request(url, data=data, headers=hdr, method=method)
+                  try:
+                      with urllib.request.urlopen(r, timeout=240) as resp:
+                          return resp.status, json.load(resp)
+                  except urllib.error.HTTPError as e:
+                      try: return e.code, json.load(e)
+                      except Exception: return e.code, {}
+              code, cur = req(base)
+              sha = cur.get('sha') if code == 200 and isinstance(cur, dict) else None
+              body = {'message': '自动构建产物: ' + name,
+                      'content': base64.b64encode(open(src, 'rb').read()).decode(),
+                      'branch': 'main'}
+              if sha: body['sha'] = sha
+              code, res = req(base, 'PUT', body)
+              print('上传', name, 'HTTP', code, res.get('message', '')[:80], flush=True)
+              return 0 if code in (200, 201) else 1
+          if sys.argv[1] == 'read':
+              read_text(sys.argv[2], sys.argv[3])
+          else:
+              sys.exit(upload(sys.argv[2], sys.argv[3]))
+          PYEOF
 
-            (
-              set -e
-              echo "=== 1. 读取项目包（走接口，避开 CDN 缓存） ==="
-              python3 -c "import base64,json,os,urllib.request;repo=os.environ['REPO'];tok=os.environ['GH_TOKEN'];u='https://api.github.com/repos/%s/contents/lawn-project.zip?ref=main'%repo;r=urllib.request.Request(u,headers={'Authorization':'Bearer '+tok,'Accept':'application/vnd.github+json','User-Agent':'lawn-builder'});d=json.load(urllib.request.urlopen(r,timeout=60));open('lawn-project.zip','wb').write(base64.b64decode(d['content']));print('项目包字节:',os.path.getsize('lawn-project.zip'))"
-              mkdir -p src
-              unzip -o lawn-project.zip -d src
-              test -f src/lib/main.dart
-              ls -l src
+          (
+            set -e
+            echo "=== 0. 构建参数（版本与签名的唯一真源） ==="
+            BUILD_NAME="1.1.0"
+            BUILD_NUMBER="$GITHUB_RUN_NUMBER"
+            SIGN_FP_SHORT="4C2F605152CF"
+            SIGN_FP_FULL="4C2F605152CF8783A5E35DC579AFA3E66E31EC67F256D50A2E06310334C35E22"
+            KS_PASS="K7rQ2mVn9XzLp4WtBd8HjEa3Su"
+            KS_ALIAS="lawnrelease"
+            export BUILD_NAME BUILD_NUMBER SIGN_FP_SHORT SIGN_FP_FULL KS_PASS KS_ALIAS
+            echo "versionName=$BUILD_NAME  versionCode=$BUILD_NUMBER  sign=$SIGN_FP_SHORT"
 
-              echo "=== 2. 安装 Flutter 3.24.5 ==="
-              git clone --depth 1 -b 3.24.5 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
-              export PATH="$RUNNER_TEMP/flutter/bin:$PATH"
-              J17=$(ls -d /usr/lib/jvm/*17* /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17*/x64 2>/dev/null | head -1)
-              if [ -n "$J17" ]; then export JAVA_HOME="$J17"; export PATH="$J17/bin:$PATH"; fi
-              export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
-              export ANDROID_SDK_ROOT="$ANDROID_HOME"
-              echo "JAVA_HOME=$JAVA_HOME"
-              echo "ANDROID_HOME=$ANDROID_HOME"
-              java -version
-              flutter --version
+            echo "=== 1. 读取项目包（走接口，避开 CDN 缓存） ==="
+            python3 /tmp/gh_api.py read lawn-project.zip lawn-project.zip
+            mkdir -p src
+            unzip -o lawn-project.zip -d src
+            test -f src/lib/main.dart
+            ls -l src
 
-              echo "=== 3. 生成原生安卓工程 ==="
-              cd src
-              cp lib/main.dart /tmp/main.dart
-              cp pubspec.yaml /tmp/pubspec.yaml
-              flutter create --platforms=android --project-name lawn_shovel_defense --org com.example.lawnshovel .
-              cp /tmp/main.dart lib/main.dart
-              cp /tmp/pubspec.yaml pubspec.yaml
-              sed -i 's/android:label="[^"]*"/android:label="草坪铲铲：植物防线"/' android/app/src/main/AndroidManifest.xml
-              yes | flutter doctor --android-licenses || true
-
-              echo "=== 4. 编译发布包 ==="
-              flutter pub get
-              flutter build apk --release
-              cd ..
-              ls -lh src/build/app/outputs/flutter-apk/app-release.apk
-            ) > /tmp/lawn-build.log 2>&1
-            RC=$?
-            echo "=== 构建日志末尾 ==="
-            tail -60 /tmp/lawn-build.log
-            python3 /tmp/upload.py /tmp/lawn-build.log lawn-build-log.txt || true
-            if [ $RC -ne 0 ]; then
-              echo "构建失败，日志已上传到 apk/lawn-build-log.txt"
-              exit $RC
+            echo "=== 2. 准备固定签名密钥 ==="
+            if [ -n "$LAWN_KS_B64" ]; then
+              printf '%s' "$LAWN_KS_B64" | tr -d '\n' | base64 -d > /tmp/lawn-release.p12
+              echo "密钥来源：仓库 Secret（私钥不入库）"
+            else
+              python3 /tmp/gh_api.py read signing/keystore.base64.txt /tmp/keystore.b64
+              tr -d '\n' < /tmp/keystore.b64 | base64 -d > /tmp/lawn-release.p12
+              echo "密钥来源：仓库签名文件（自测用，勿用于正式分发）"
             fi
-            python3 /tmp/upload.py src/build/app/outputs/flutter-apk/app-release.apk 草坪铲铲-植物防线.apk
+            keytool -list -v -keystore /tmp/lawn-release.p12 -storetype PKCS12 \
+              -alias "$KS_ALIAS" -storepass "$KS_PASS" 2>/dev/null \
+              | grep -i -E 'SHA256:|Owner:' || true
+
+            echo "=== 3. 安装 Flutter 3.24.5 ==="
+            git clone --depth 1 -b 3.24.5 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+            export PATH="$RUNNER_TEMP/flutter/bin:$PATH"
+            J17=$(ls -d /usr/lib/jvm/*17* /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17*/x64 2>/dev/null | head -1)
+            if [ -n "$J17" ]; then export JAVA_HOME="$J17"; export PATH="$J17/bin:$PATH"; fi
+            export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+            export ANDROID_SDK_ROOT="$ANDROID_HOME"
+            java -version
+            flutter --version
+
+            echo "=== 4. 生成原生安卓工程并还原游戏代码 ==="
+            cd src
+            cp lib/main.dart /tmp/main.dart
+            cp pubspec.yaml /tmp/pubspec.yaml
+            flutter create --platforms=android \
+              --project-name lawn_shovel_defense --org com.example.lawnshovel .
+            cp /tmp/main.dart lib/main.dart
+            cp /tmp/pubspec.yaml pubspec.yaml
+            sed -i 's/android:label="[^"]*"/android:label="草坪铲铲：植物防线"/' \
+              android/app/src/main/AndroidManifest.xml
+            yes | flutter doctor --android-licenses || true
+
+            echo "=== 5. 编译发布包（注入版本号、构建号、签名指纹） ==="
+            flutter pub get
+            flutter build apk --release \
+              --build-name="$BUILD_NAME" \
+              --build-number="$BUILD_NUMBER" \
+              --dart-define="APP_VERSION=$BUILD_NAME" \
+              --dart-define="APP_BUILD=$BUILD_NUMBER" \
+              --dart-define="APP_SIGN_FP=$SIGN_FP_SHORT"
+            cd ..
+            RAW="src/build/app/outputs/flutter-apk/app-release.apk"
+            export RAW
+            ls -lh "$RAW"
+
+            echo "=== 6. 剥离调试签名并用固定密钥重新签名 ==="
+            BT=$(ls -d "$ANDROID_HOME"/build-tools/*/ 2>/dev/null | sort -V | tail -1)
+            BT="${BT%/}"
+            echo "build-tools: $BT"
+            mkdir -p /tmp/resign
+            # 用 zipfile 重写一遍：保留每个条目的原始压缩方式（含未压缩的
+            # resources.arsc），同时自然丢掉 APK Signing Block 与 v1 签名文件
+          python3 - <<'PYSTRIP'
+          import zipfile, os
+          src, dst = os.environ['RAW'], '/tmp/resign/unsigned.apk'
+          zin = zipfile.ZipFile(src)
+          zout = zipfile.ZipFile(dst, 'w')
+          kept, dropped = 0, 0
+          for item in zin.infolist():
+              n = item.filename.upper()
+              if n.startswith('META-INF/') and n.endswith(('.SF', '.RSA', '.DSA', '.EC', '.MF')):
+                  dropped += 1
+                  continue
+              zout.writestr(item, zin.read(item),
+                            compress_type=item.compress_type)
+              kept += 1
+          zout.close()
+          print('剥离完成：保留', kept, '个条目，移除', dropped, '个签名文件', flush=True)
+          PYSTRIP
+            "$BT/zipalign" -f 4 /tmp/resign/unsigned.apk /tmp/resign/aligned.apk
+            "$BT/apksigner" sign \
+              --ks /tmp/lawn-release.p12 --ks-type PKCS12 \
+              --ks-key-alias "$KS_ALIAS" \
+              --ks-pass "pass:$KS_PASS" --key-pass "pass:$KS_PASS" \
+              --v1-signing-enabled true \
+              --v2-signing-enabled true \
+              --v3-signing-enabled true \
+              --out /tmp/resign/final.apk /tmp/resign/aligned.apk
+
+            echo "=== 7. 双重校验：签名指纹 + 版本号 ==="
+            "$BT/apksigner" verify --verbose --print-certs /tmp/resign/final.apk \
+              > /tmp/verify.txt 2>&1
+            cat /tmp/verify.txt
+            "$BT/aapt2" dump badging /tmp/resign/final.apk > /tmp/badging_full.txt 2>&1
+            grep -m1 '^package:' /tmp/badging_full.txt > /tmp/badging.txt || true
+            cat /tmp/badging.txt
+          python3 - <<'PYCHECK'
+          import os, re, sys
+          txt = open('/tmp/verify.txt', encoding='utf-8', errors='replace').read()
+          m = re.search(r'SHA-256 digest:\s*([0-9a-fA-F:]+)', txt)
+          got = m.group(1).replace(':', '').upper() if m else ''
+          want = os.environ['SIGN_FP_FULL']
+          print('实际证书指纹:', got, flush=True)
+          print('预期证书指纹:', want, flush=True)
+          if got != want:
+              print('签名不一致，终止构建', flush=True); sys.exit(1)
+          for scheme in ('v1', 'v2', 'v3'):
+              key = 'Verified using %s scheme' % scheme
+              if key not in txt or 'true' not in txt.split(key, 1)[1][:60]:
+                  print('缺少有效的', scheme, '签名', flush=True); sys.exit(1)
+          line = open('/tmp/badging.txt', encoding='utf-8', errors='replace').read()
+          name = os.environ['BUILD_NAME']; num = os.environ['BUILD_NUMBER']
+          if not line.startswith('package:'):
+              print('未能读取 package 行，aapt2 输出异常', flush=True); sys.exit(1)
+          if "versionCode='%s'" % num not in line:
+              print('versionCode 不匹配', flush=True); sys.exit(1)
+          if "versionName='%s'" % name not in line:
+              print('versionName 不匹配', flush=True); sys.exit(1)
+          print('版本与签名校验全部通过', flush=True)
+          PYCHECK
+            cp /tmp/resign/final.apk /tmp/final.apk
+
+            echo "=== 8. 生成版本与签名信息文件 ==="
+          python3 - <<'PYINFO'
+          import os, datetime
+          fp = os.environ['SIGN_FP_FULL']
+          pretty = ':'.join(fp[i:i+2] for i in range(0, len(fp), 2))
+          v = open('/tmp/verify.txt', encoding='utf-8', errors='replace').read()
+          lines = [
+            '《草坪铲铲：植物防线》版本与签名信息',
+            '================================',
+            '应用版本 versionName : ' + os.environ['BUILD_NAME'],
+            '构建号   versionCode : ' + os.environ['BUILD_NUMBER'] + '（每次构建递增，保证可覆盖升级）',
+            '签名证书 SHA-256     : ' + pretty,
+            '签名主体             : CN=Lawn Shovel Defense, OU=Self Test, O=Yuanbao, C=CN',
+            '签名密钥             : 固定密钥，后续所有构建一致',
+            'v1 签名              : ' + ('通过' if 'Verified using v1 scheme (JAR signing): true' in v else '未通过'),
+            'v2 签名              : ' + ('通过' if 'Verified using v2 scheme (APK Signature Scheme v2): true' in v else '未通过'),
+            'v3 签名              : ' + ('通过' if 'Verified using v3 scheme (APK Signature Scheme v3): true' in v else '未通过'),
+            '构建任务             : https://github.com/' + os.environ['REPO'] + '/actions/runs/' + os.environ['GITHUB_RUN_ID'],
+            '构建时间             : ' + datetime.datetime.utcnow().strftime('%Y-%m-%d %H:%M:%S UTC'),
+            '',
+            '说明：本密钥用于自测分发，保证手机上可直接覆盖安装。',
+            '      公开仓库中的私钥不具安全性，切勿用于应用商店上架。',
+          ]
+          open('/tmp/version_info.txt', 'w', encoding='utf-8').write('\n'.join(lines) + '\n')
+          print('\n'.join(lines), flush=True)
+          PYINFO
+          ) > /tmp/lawn-build.log 2>&1
+          RC=$?
+          echo "=== 构建日志末尾 ==="
+          tail -90 /tmp/lawn-build.log
+          python3 /tmp/gh_api.py upload /tmp/lawn-build.log lawn-build-log.txt || true
+          if [ $RC -ne 0 ]; then
+            echo "构建或校验失败，详见 apk/lawn-build-log.txt"
+            exit $RC
+          fi
+          python3 /tmp/gh_api.py upload /tmp/version_info.txt 版本与签名信息.txt
+          python3 /tmp/gh_api.py upload /tmp/final.apk 草坪铲铲-植物防线.apk
