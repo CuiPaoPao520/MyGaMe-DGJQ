@@ -675,9 +675,10 @@ jobs:
           PC9ib2R5Pgo8L2h0bWw+Cg==
           B64EOF
           base64 -d app/src/main/assets/game.html.b64 > app/src/main/assets/game.html
+          rm -f app/src/main/assets/game.html.b64
           cat > app/src/main/AndroidManifest.xml <<'XMLEOF'
           <?xml version="1.0" encoding="utf-8"?>
-          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.yuanbao.farm">
           
               <application
                   android:allowBackup="true"
