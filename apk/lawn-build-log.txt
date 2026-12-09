@@ -1,14 +1,19 @@
+=== 0. 构建参数（版本与签名的唯一真源） ===
+versionName=1.1.0  versionCode=6  sign=4C2F605152CF
 === 1. 读取项目包（走接口，避开 CDN 缓存） ===
-项目包字节: 22283
+读取 lawn-project.zip 25000 字节
 Archive:  lawn-project.zip
   inflating: src/lib/main.dart       
   inflating: src/pubspec.yaml        
   inflating: src/横屏版说明.txt  
-total 12
-drwxr-xr-x 2 runner runner 4096 Dec  9 10:42 lib
--rwxrwxrwx 1 runner runner  303 Dec  9 10:30 pubspec.yaml
--rwxrwxrwx 1 runner runner 3102 Dec  9  2026 横屏版说明.txt
-=== 2. 安装 Flutter 3.24.5 ===
+total 16
+drwxr-xr-x 2 runner runner 4096 Dec  9 11:25 lib
+-rwxrwxrwx 1 runner runner  303 Dec  9  2026 pubspec.yaml
+-rwxrwxrwx 1 runner runner 4253 Dec  9  2026 横屏版说明.txt
+=== 2. 准备固定签名密钥 ===
+读取 signing/keystore.base64.txt 3656 字节
+密钥来源：仓库签名文件（自测用，勿用于正式分发）
+=== 3. 安装 Flutter 3.24.5 ===
 Cloning into '/home/runner/work/_temp/flutter'...
 Note: switching to 'dec2ee5c1f98f8e84a7d5380c05eb8a3d0a81668'.
 
@@ -27,15 +32,13 @@ Or undo this operation with:
 
 Turn off this advice by setting config variable advice.detachedHead to false
 
-JAVA_HOME=/opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64
-ANDROID_HOME=/usr/local/lib/android/sdk
 openjdk version "17.0.21.1" 2026-11-17
 OpenJDK Runtime Environment Temurin-17.0.21.1+2 (build 17.0.21.1+2)
 OpenJDK 64-Bit Server VM Temurin-17.0.21.1+2 (build 17.0.21.1+2, mixed mode, sharing)
 Downloading Linux x64 Dart SDK from Flutter engine a18df97ca57a249df5d8d68cd0820600223ce262...
   % Total    % Received % Xferd  Average Speed  Time    Time    Time   Current
                                  Dload  Upload  Total   Spent   Left   Speed
-  0      0   0      0   0      0      0      0                              0 78 203.5M  78 158.8M   0      0 158.7M      0   00:01   00:01         158.8M100 203.5M 100 203.5M   0      0 163.9M      0   00:01   00:01         158.8M100 203.5M 100 203.5M   0      0 163.9M      0   00:01   00:01         158.8M100 203.5M 100 203.5M   0      0 163.9M      0   00:01   00:01         158.8M
+  0      0   0      0   0      0      0      0                              0 88 203.5M  88 179.7M   0      0 179.9M      0   00:01           00:01 179.7M100 203.5M 100 203.5M   0      0 183.5M      0   00:01   00:01         179.7M100 203.5M 100 203.5M   0      0 183.5M      0   00:01   00:01         179.7M100 203.5M 100 203.5M   0      0 183.5M      0   00:01   00:01         179.7M
 Building flutter tool...
 Resolving dependencies...
 Downloading packages...
@@ -143,7 +146,7 @@ Flutter 3.24.5 • channel [user-branch] • unknown source
 Framework • revision dec2ee5c1f (2 years, 1 month ago) • 2024-11-13 11:13:06 -0800
 Engine • revision a18df97ca5
 Tools • Dart 3.5.4 • DevTools 2.37.3
-=== 3. 生成原生安卓工程 ===
+=== 4. 生成原生安卓工程并还原游戏代码 ===
 
   ╔════════════════════════════════════════════════════════════════════════════╗
   ║                 Welcome to Flutter! - https://flutter.dev                  ║
@@ -174,44 +177,44 @@ Tools • Dart 3.5.4 • DevTools 2.37.3
   ║ 'flutter config --no-cli-animations'.                                      ║
   ╚════════════════════════════════════════════════════════════════════════════╝
 
-Downloading Material fonts...                                      225ms
-Downloading Gradle Wrapper...                                       12ms
-Downloading package sky_engine...                                   67ms
-Downloading package flutter_gpu...                                  10ms
-Downloading flutter_patched_sdk tools...                           154ms
-Downloading flutter_patched_sdk_product tools...                   137ms
-Downloading linux-x64 tools...                                     843ms
-Downloading linux-x64/font-subset tools...                          99ms
+Downloading Material fonts...                                      217ms
+Downloading Gradle Wrapper...                                       17ms
+Downloading package sky_engine...                                  104ms
+Downloading package flutter_gpu...                                 114ms
+Downloading flutter_patched_sdk tools...                           227ms
+Downloading flutter_patched_sdk_product tools...                   164ms
+Downloading linux-x64 tools...                                     749ms
+Downloading linux-x64/font-subset tools...                         181ms
 Recreating project ....
   README.md (created)
   test/widget_test.dart (created)
-  .idea/libraries/Dart_SDK.xml (created)
-  .idea/libraries/KotlinJavaRuntime.xml (created)
-  .idea/runConfigurations/main_dart.xml (created)
-  .idea/modules.xml (created)
-  .idea/workspace.xml (created)
+  android/.gitignore (created)
   android/settings.gradle (created)
   android/gradle/wrapper/gradle-wrapper.properties (created)
   android/gradle.properties (created)
-  android/.gitignore (created)
   android/app/src/profile/AndroidManifest.xml (created)
-  android/app/src/main/res/drawable-v21/launch_background.xml (created)
-  android/app/src/main/res/mipmap-xhdpi/ic_launcher.png (created)
-  android/app/src/main/res/values-night/styles.xml (created)
-  android/app/src/main/res/drawable/launch_background.xml (created)
   android/app/src/main/res/mipmap-hdpi/ic_launcher.png (created)
-  android/app/src/main/res/mipmap-xxhdpi/ic_launcher.png (created)
+  android/app/src/main/res/mipmap-xhdpi/ic_launcher.png (created)
+  android/app/src/main/res/drawable/launch_background.xml (created)
   android/app/src/main/res/mipmap-mdpi/ic_launcher.png (created)
   android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png (created)
+  android/app/src/main/res/drawable-v21/launch_background.xml (created)
+  android/app/src/main/res/mipmap-xxhdpi/ic_launcher.png (created)
+  android/app/src/main/res/values-night/styles.xml (created)
   android/app/src/main/res/values/styles.xml (created)
   android/app/src/main/AndroidManifest.xml (created)
   android/app/src/debug/AndroidManifest.xml (created)
   .gitignore (created)
   lawn_shovel_defense.iml (created)
-  android/build.gradle (created)
+  .idea/workspace.xml (created)
+  .idea/libraries/KotlinJavaRuntime.xml (created)
+  .idea/libraries/Dart_SDK.xml (created)
+  .idea/modules.xml (created)
+  .idea/runConfigurations/main_dart.xml (created)
   android/lawn_shovel_defense_android.iml (created)
-  android/app/build.gradle (created)
+  android/build.gradle (created)
   android/app/src/main/kotlin/com/example/lawnshovel/lawn_shovel_defense/MainActivity.kt (created)
+  android/app/build.gradle (created)
   analysis_options.yaml (created)
 Resolving dependencies...
 Downloading packages...
@@ -1121,7 +1124,7 @@ ANY PRE-RELEASE MATERIALS ARE NON-QUALIFIED AND, AS SUCH, ARE PROVIDED “AS IS�
 Accept? (y/N): All SDK package licenses accepted
 
 yes: standard output: Broken pipe
-=== 4. 编译发布包 ===
+=== 5. 编译发布包（注入版本号、构建号、签名指纹） ===
 Resolving dependencies...
 Downloading packages...
   async 2.11.0 (2.13.1 available)
@@ -1149,12 +1152,12 @@ Downloading packages...
 Got dependencies!
 22 packages have newer versions incompatible with dependency constraints.
 Try `flutter pub outdated` for more information.
-Downloading android-arm-profile/linux-x64 tools...                 265ms
-Downloading android-arm-release/linux-x64 tools...                 159ms
-Downloading android-arm64-profile/linux-x64 tools...               133ms
-Downloading android-arm64-release/linux-x64 tools...               279ms
-Downloading android-x64-profile/linux-x64 tools...                 123ms
-Downloading android-x64-release/linux-x64 tools...                 186ms
+Downloading android-arm-profile/linux-x64 tools...                 348ms
+Downloading android-arm-release/linux-x64 tools...                 129ms
+Downloading android-arm64-profile/linux-x64 tools...               205ms
+Downloading android-arm64-release/linux-x64 tools...               197ms
+Downloading android-x64-profile/linux-x64 tools...                 185ms
+Downloading android-x64-release/linux-x64 tools...                 142ms
 
 Running Gradle task 'assembleRelease'...                        
 Warning: SDK processing. This version only understands SDK XML versions up to 3 but an SDK XML file of version 4 was encountered. This can happen if you use versions of Android Studio and the command-line tools that were released at different times.
@@ -1166,6 +1169,22 @@ Installing Android SDK Build-Tools 33.0.1 in /usr/local/lib/android/sdk/build-to
 "Install Android SDK Build-Tools 33.0.1 v.33.0.1" complete.
 "Install Android SDK Build-Tools 33.0.1 v.33.0.1" finished.
 Font asset "MaterialIcons-Regular.otf" was tree-shaken, reducing it from 1645184 to 1028 bytes (99.9% reduction). Tree-shaking can be disabled by providing the --no-tree-shake-icons flag when building your app.
-Running Gradle task 'assembleRelease'...                          132.1s
+Running Gradle task 'assembleRelease'...                          122.9s
 ✓ Built build/app/outputs/flutter-apk/app-release.apk (19.1MB)
--rw-r--r-- 1 runner runner 19M Dec  9 10:45 src/build/app/outputs/flutter-apk/app-release.apk
+-rw-r--r-- 1 runner runner 19M Dec  9 11:28 src/build/app/outputs/flutter-apk/app-release.apk
+=== 6. 剥离调试签名并用固定密钥重新签名 ===
+build-tools: /usr/local/lib/android/sdk/build-tools/37.0.0
+剥离完成：保留 142 个条目，移除 3 个签名文件
+Failed to load signer "signer #1"
+java.io.IOException: keystore password was incorrect
+	at java.base/sun.security.pkcs12.PKCS12KeyStore.engineLoad(PKCS12KeyStore.java:2160)
+	at java.base/sun.security.util.KeyStoreDelegator.engineLoad(KeyStoreDelegator.java:221)
+	at java.base/java.security.KeyStore.load(KeyStore.java:1493)
+	at com.android.apksigner.SignerParams.loadKeyStoreFromFile(SignerParams.java:447)
+	at com.android.apksigner.SignerParams.loadPrivateKeyAndCertsFromKeyStore(SignerParams.java:333)
+	at com.android.apksigner.SignerParams.loadPrivateKeyAndCerts(SignerParams.java:261)
+	at com.android.apksigner.ApkSignerTool.getSignerConfig(ApkSignerTool.java:523)
+	at com.android.apksigner.ApkSignerTool.sign(ApkSignerTool.java:407)
+	at com.android.apksigner.ApkSignerTool.main(ApkSignerTool.java:94)
+Caused by: java.security.UnrecoverableKeyException: failed to decrypt safe contents entry: javax.crypto.BadPaddingException: Given final block not properly padded. Such issues can arise if a bad key is used during decryption.
+	... 9 more
