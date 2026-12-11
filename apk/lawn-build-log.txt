@@ -1,15 +1,15 @@
 === 0. 构建参数（版本与签名的唯一真源） ===
-versionName=6.2.3  versionCode=31  sign=4C2F605152CF
+versionName=6.2.4  versionCode=32  sign=4C2F605152CF
 === 1. 读取项目包（走接口，避开 CDN 缓存） ===
-读取 lawn-project.zip 119128 字节
+读取 lawn-project.zip 125580 字节
 Archive:  lawn-project.zip
   inflating: src/lib/main.dart       
   inflating: src/pubspec.yaml        
   inflating: src/横屏版说明.txt  
 total 16
-drwxr-xr-x 2 runner runner 4096 Dec 11 03:10 lib
+drwxr-xr-x 2 runner runner 4096 Dec 11 05:02 lib
 -rwxrwxrwx 1 runner runner  303 Dec 11  2026 pubspec.yaml
--rwxrwxrwx 1 runner runner 5556 Dec 11  2026 横屏版说明.txt
+-rwxrwxrwx 1 runner runner 5589 Dec 11  2026 横屏版说明.txt
 === 2. 准备固定签名密钥 ===
 读取 signing/keystore.base64.txt 3656 字节
 密钥来源：仓库签名文件（自测用，勿用于正式分发）
@@ -40,7 +40,7 @@ OpenJDK 64-Bit Server VM Temurin-17.0.21.1+2 (build 17.0.21.1+2, mixed mode, sha
 Downloading Linux x64 Dart SDK from Flutter engine a18df97ca57a249df5d8d68cd0820600223ce262...
   % Total    % Received % Xferd  Average Speed  Time    Time    Time   Current
                                  Dload  Upload  Total   Spent   Left   Speed
-  0      0   0      0   0      0      0      0                              0 80 203.5M  80 163.0M   0      0 163.0M      0   00:01   00:01         163.0M100 203.5M 100 203.5M   0      0 184.9M      0   00:01   00:01         163.0M100 203.5M 100 203.5M   0      0 184.9M      0   00:01   00:01         163.0M100 203.5M 100 203.5M   0      0 184.9M      0   00:01   00:01         163.0M
+  0      0   0      0   0      0      0      0                              0 35 203.5M  35 72.03M   0      0 70.66M      0   00:02   00:01   00:01 70.75M 98 203.5M  98 200.0M   0      0 94.14M      0   00:02   00:02         94.19M100 203.5M 100 203.5M   0      0 95.53M      0   00:02   00:02         94.19M100 203.5M 100 203.5M   0      0 95.53M      0   00:02   00:02         94.19M100 203.5M 100 203.5M   0      0 95.53M      0   00:02   00:02         94.19M
 Building flutter tool...
 Resolving dependencies...
 Downloading packages...
@@ -179,14 +179,14 @@ Tools • Dart 3.5.4 • DevTools 2.37.3
   ║ 'flutter config --no-cli-animations'.                                      ║
   ╚════════════════════════════════════════════════════════════════════════════╝
 
-Downloading Material fonts...                                      322ms
-Downloading Gradle Wrapper...                                       18ms
-Downloading package sky_engine...                                  180ms
-Downloading package flutter_gpu...                                 114ms
-Downloading flutter_patched_sdk tools...                           290ms
-Downloading flutter_patched_sdk_product tools...                   280ms
-Downloading linux-x64 tools...                                   1,274ms
-Downloading linux-x64/font-subset tools...                         201ms
+Downloading Material fonts...                                      162ms
+Downloading Gradle Wrapper...                                       11ms
+Downloading package sky_engine...                                   51ms
+Downloading package flutter_gpu...                                  11ms
+Downloading flutter_patched_sdk tools...                           134ms
+Downloading flutter_patched_sdk_product tools...                    96ms
+Downloading linux-x64 tools...                                     633ms
+Downloading linux-x64/font-subset tools...                          79ms
 Recreating project ....
   README.md (created)
   test/widget_test.dart (created)
@@ -1154,12 +1154,12 @@ Downloading packages...
 Got dependencies!
 22 packages have newer versions incompatible with dependency constraints.
 Try `flutter pub outdated` for more information.
-Downloading android-arm-profile/linux-x64 tools...                 450ms
-Downloading android-arm-release/linux-x64 tools...                 358ms
-Downloading android-arm64-profile/linux-x64 tools...               263ms
-Downloading android-arm64-release/linux-x64 tools...               241ms
-Downloading android-x64-profile/linux-x64 tools...                 236ms
-Downloading android-x64-release/linux-x64 tools...                 206ms
+Downloading android-arm-profile/linux-x64 tools...                 243ms
+Downloading android-arm-release/linux-x64 tools...                 172ms
+Downloading android-arm64-profile/linux-x64 tools...               173ms
+Downloading android-arm64-release/linux-x64 tools...               106ms
+Downloading android-x64-profile/linux-x64 tools...                 125ms
+Downloading android-x64-release/linux-x64 tools...                 179ms
 
 Running Gradle task 'assembleRelease'...                        
 Warning: SDK processing. This version only understands SDK XML versions up to 3 but an SDK XML file of version 4 was encountered. This can happen if you use versions of Android Studio and the command-line tools that were released at different times.
@@ -1171,9 +1171,9 @@ Installing Android SDK Build-Tools 33.0.1 in /usr/local/lib/android/sdk/build-to
 "Install Android SDK Build-Tools 33.0.1 v.33.0.1" complete.
 "Install Android SDK Build-Tools 33.0.1 v.33.0.1" finished.
 Font asset "MaterialIcons-Regular.otf" was tree-shaken, reducing it from 1645184 to 1028 bytes (99.9% reduction). Tree-shaking can be disabled by providing the --no-tree-shake-icons flag when building your app.
-Running Gradle task 'assembleRelease'...                          178.2s
+Running Gradle task 'assembleRelease'...                          114.6s
 ✓ Built build/app/outputs/flutter-apk/app-release.apk (20.3MB)
--rw-r--r-- 1 runner runner 20M Dec 11 03:14 src/build/app/outputs/flutter-apk/app-release.apk
+-rw-r--r-- 1 runner runner 20M Dec 11 05:05 src/build/app/outputs/flutter-apk/app-release.apk
 === 6. 剥离调试签名并用固定密钥重新签名 ===
 build-tools: /usr/local/lib/android/sdk/build-tools/37.0.0
 剥离完成：保留 142 个条目，移除 3 个签名文件
@@ -1226,7 +1226,7 @@ WARNING: META-INF/kotlinx_coroutines_android.version not protected by signature.
 WARNING: META-INF/kotlinx_coroutines_core.version not protected by signature. Unauthorized modifications to this JAR entry will not be detected. Delete or move the entry outside of META-INF/.
 WARNING: META-INF/services/c1.b0 not protected by signature. Unauthorized modifications to this JAR entry will not be detected. Delete or move the entry outside of META-INF/.
 WARNING: META-INF/services/h1.v not protected by signature. Unauthorized modifications to this JAR entry will not be detected. Delete or move the entry outside of META-INF/.
-package: name='com.example.lawnshovel.lawn_shovel_defense' versionCode='31' versionName='6.2.3' platformBuildVersionName='14' platformBuildVersionCode='34' compileSdkVersion='34' compileSdkVersionCodename='14'
+package: name='com.example.lawnshovel.lawn_shovel_defense' versionCode='32' versionName='6.2.4' platformBuildVersionName='14' platformBuildVersionCode='34' compileSdkVersion='34' compileSdkVersionCodename='14'
 实际证书指纹: 4C2F605152CF8783A5E35DC579AFA3E66E31EC67F256D50A2E06310334C35E22
 预期证书指纹: 4C2F605152CF8783A5E35DC579AFA3E66E31EC67F256D50A2E06310334C35E22
 版本与签名校验全部通过
@@ -1234,16 +1234,16 @@ package: name='com.example.lawnshovel.lawn_shovel_defense' versionCode='31' vers
 <stdin>:17: DeprecationWarning: datetime.datetime.utcnow() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.now(datetime.UTC).
 《草坪铲铲：植物防线》版本与签名信息
 ================================
-应用版本 versionName : 6.2.3
-构建号   versionCode : 31（每次构建递增，保证可覆盖升级）
+应用版本 versionName : 6.2.4
+构建号   versionCode : 32（每次构建递增，保证可覆盖升级）
 签名证书 SHA-256     : 4C:2F:60:51:52:CF:87:83:A5:E3:5D:C5:79:AF:A3:E6:6E:31:EC:67:F2:56:D5:0A:2E:06:31:03:34:C3:5E:22
 签名主体             : CN=Lawn Shovel Defense, OU=Self Test, O=Yuanbao, C=CN
 签名密钥             : 固定密钥，后续所有构建一致
 v1 签名              : 通过
 v2 签名              : 通过
 v3 签名              : 通过
-构建任务             : https://github.com/CuiPaoPao520/MyGaMe-DGJQ/actions/runs/48703765993
-构建时间             : 2026-12-11 03:14:09 UTC
+构建任务             : https://github.com/CuiPaoPao520/MyGaMe-DGJQ/actions/runs/48717691592
+构建时间             : 2026-12-11 05:05:11 UTC
 
 说明：本密钥用于自测分发，保证手机上可直接覆盖安装。
       公开仓库中的私钥不具安全性，切勿用于应用商店上架。
