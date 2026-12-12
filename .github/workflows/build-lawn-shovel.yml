@@ -121,29 +121,29 @@ jobs:
             sed -i 's/android:label="[^"]*"/android:label="铲铲大王:小崔自制版"/' \
               android/app/src/main/AndroidManifest.xml
 
-            echo "=== 4a. 注入局域网联机所需权限（release 默认无 INTERNET）==="
-            python3 - <<'PYPERM'
-            import re
-            mf = 'android/app/src/main/AndroidManifest.xml'
-            t = open(mf, encoding='utf-8').read()
-            perms = [
-                'android.permission.INTERNET',
-                'android.permission.ACCESS_NETWORK_STATE',
-                'android.permission.ACCESS_WIFI_STATE',
-                'android.permission.CHANGE_WIFI_MULTICAST_STATE',
-            ]
-            add = ''
-            for p in perms:
-                if ('android:name="%s"' % p) not in t:
-                    add += '    <uses-permission android:name="%s"/>\n' % p
-            if add:
-                if '<manifest' in t and '<application' in t:
-                    k = t.index('<application')
-                    t = t[:k] + add + t[k:]
-                    open(mf, 'w', encoding='utf-8').write(t)
-            print('权限检查完成，新增', add.count('uses-permission'), '条')
-            PYPERM
-            grep -n "uses-permission" android/app/src/main/AndroidManifest.xml || true
+          echo "=== 4a. 注入局域网联机所需权限（release 默认无 INTERNET）==="
+          python3 - <<'PYPERM'
+          import re
+          mf = 'android/app/src/main/AndroidManifest.xml'
+          t = open(mf, encoding='utf-8').read()
+          perms = [
+              'android.permission.INTERNET',
+              'android.permission.ACCESS_NETWORK_STATE',
+              'android.permission.ACCESS_WIFI_STATE',
+              'android.permission.CHANGE_WIFI_MULTICAST_STATE',
+          ]
+          add = ''
+          for p in perms:
+              if ('android:name="%s"' % p) not in t:
+                  add += '    <uses-permission android:name="%s"/>\n' % p
+          if add:
+              if '<manifest' in t and '<application' in t:
+                  k = t.index('<application')
+                  t = t[:k] + add + t[k:]
+                  open(mf, 'w', encoding='utf-8').write(t)
+          print('权限检查完成，新增', add.count('uses-permission'), '条')
+          PYPERM
+          grep -n "uses-permission" android/app/src/main/AndroidManifest.xml || true
 
             echo "=== 4b. 替换启动图标（灭霸自拍梗图，五种密度）==="
             if [ -d icons ]; then
