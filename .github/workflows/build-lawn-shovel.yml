@@ -71,7 +71,7 @@ jobs:
           (
             set -e
             echo "=== 0. 构建参数（版本与签名的唯一真源） ==="
-            BUILD_NAME="7.0.0"
+            BUILD_NAME="7.0.1"
             BUILD_NUMBER="$GITHUB_RUN_NUMBER"
             SIGN_FP_SHORT="4C2F605152CF"
             SIGN_FP_FULL="4C2F605152CF8783A5E35DC579AFA3E66E31EC67F256D50A2E06310334C35E22"
