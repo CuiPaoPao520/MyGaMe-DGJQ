@@ -71,7 +71,7 @@ jobs:
           (
             set -e
             echo "=== 0. 构建参数（版本与签名的唯一真源） ==="
-            BUILD_NAME="6.5.0"
+            BUILD_NAME="6.6.0"
             BUILD_NUMBER="$GITHUB_RUN_NUMBER"
             SIGN_FP_SHORT="4C2F605152CF"
             SIGN_FP_FULL="4C2F605152CF8783A5E35DC579AFA3E66E31EC67F256D50A2E06310334C35E22"
@@ -118,8 +118,51 @@ jobs:
               --project-name lawn_shovel_defense --org com.example.lawnshovel .
             cp /tmp/main.dart lib/main.dart
             cp /tmp/pubspec.yaml pubspec.yaml
-            sed -i 's/android:label="[^"]*"/android:label="草坪铲铲：植物防线"/' \
+            sed -i 's/android:label="[^"]*"/android:label="铲铲大王:小崔自制版"/' \
               android/app/src/main/AndroidManifest.xml
+
+            echo "=== 4a. 注入局域网联机所需权限（release 默认无 INTERNET）==="
+            python3 - <<'PYPERM'
+            import re
+            mf = 'android/app/src/main/AndroidManifest.xml'
+            t = open(mf, encoding='utf-8').read()
+            perms = [
+                'android.permission.INTERNET',
+                'android.permission.ACCESS_NETWORK_STATE',
+                'android.permission.ACCESS_WIFI_STATE',
+                'android.permission.CHANGE_WIFI_MULTICAST_STATE',
+            ]
+            add = ''
+            for p in perms:
+                if ('android:name="%s"' % p) not in t:
+                    add += '    <uses-permission android:name="%s"/>\n' % p
+            if add:
+                if '<manifest' in t and '<application' in t:
+                    k = t.index('<application')
+                    t = t[:k] + add + t[k:]
+                    open(mf, 'w', encoding='utf-8').write(t)
+            print('权限检查完成，新增', add.count('uses-permission'), '条')
+            PYPERM
+            grep -n "uses-permission" android/app/src/main/AndroidManifest.xml || true
+
+            echo "=== 4b. 替换启动图标（灭霸自拍梗图，五种密度）==="
+            if [ -d icons ]; then
+              for D in mdpi hdpi xhdpi xxhdpi xxxhdpi; do
+                RES="android/app/src/main/res/mipmap-$D"
+                if [ -d "$RES" ]; then
+                  cp "icons/ic_launcher_$D.png" "$RES/ic_launcher.png"
+                  if [ -f "$RES/ic_launcher_foreground.png" ]; then
+                    cp "icons/ic_launcher_foreground_$D.png" "$RES/ic_launcher_foreground.png"
+                  fi
+                fi
+              done
+              # 移除自适应图标定义，让各密度 PNG 直接生效（圆角由桌面自行裁切）
+              rm -rf android/app/src/main/res/mipmap-anydpi-v26
+              echo "图标已替换："
+              md5sum android/app/src/main/res/mipmap-*/ic_launcher.png
+            else
+              echo "未发现 icons/ 目录，沿用模板图标"
+            fi
             yes | flutter doctor --android-licenses || true
 
             echo "=== 5. 编译发布包（注入版本号、构建号、签名指纹） ==="
