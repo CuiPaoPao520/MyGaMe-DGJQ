@@ -4,7 +4,7 @@
   "pack": "大国崛起_V18.69_仓库索引自动取包.zip",
   "path": "autoupdate/packs/大国崛起_V18.69_仓库索引自动取包.zip",
   "url": "https://raw.githubusercontent.com/CuiPaoPao520/MyGaMe-DGJQ/main/autoupdate/packs/%E5%A4%A7%E5%9B%BD%E5%B4%9B%E8%B5%B7_V18.69_%E4%BB%93%E5%BA%93%E7%B4%A2%E5%BC%95%E8%87%AA%E5%8A%A8%E5%8F%96%E5%8C%85.zip",
-  "sha256": "04b83535827e77b5262b7129d1d70f439d76ed96bccfee4eb8e19859bffa3b5b",
-  "ts": 1797659298,
+  "sha256": "df27dfab6ab7b59c374b61e523577e0f7e6abfbfeae6c658fc9b2693593221ce",
+  "ts": 1797659637,
   "note": "改这个文件的 version/build/pack/path/sha256 即发布新版；机器人 60 秒内自动取包安装"
 }
