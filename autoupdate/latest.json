@@ -4,7 +4,7 @@
   "pack": "大国崛起_V18.71_开国补贴与灭国刷新.zip",
   "path": "autoupdate/packs/大国崛起_V18.71_开国补贴与灭国刷新.zip",
   "url": "https://raw.githubusercontent.com/CuiPaoPao520/MyGaMe-DGJQ/main/autoupdate/packs/%E5%A4%A7%E5%9B%BD%E5%B4%9B%E8%B5%B7_V18.71_%E5%BC%80%E5%9B%BD%E8%A1%A5%E8%B4%B4%E4%B8%8E%E7%81%AD%E5%9B%BD%E5%88%B7%E6%96%B0.zip",
-  "sha256": "0f2dd975b7ad4dfd7e348446a6d1311ff48128c6a365db3a6836064c6e0d57e0",
-  "ts": 1797938825,
+  "sha256": "74301a09bf2ed2567d5cd76ca8f22213f3628d54bbac8edf08f3d5b3a7c564d0",
+  "ts": 1797939369,
   "note": "改这个文件的 version/build/pack/path/sha256 即发布新版；机器人 60 秒内自动取包安装"
 }
