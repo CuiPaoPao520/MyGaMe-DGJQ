@@ -1,10 +1,10 @@
 {
-  "version": "V18.73 · 大国崛起独立版（GitHub 仓库索引 / 链接收包 / 自动更新）",
-  "build": "V18.73.1",
-  "pack": "大国崛起_V18.73_分钟级版本心跳.zip",
-  "path": "autoupdate/packs/大国崛起_V18.73_分钟级版本心跳.zip",
-  "url": "https://raw.githubusercontent.com/CuiPaoPao520/MyGaMe-DGJQ/main/autoupdate/packs/%E5%A4%A7%E5%9B%BD%E5%B4%9B%E8%B5%B7_V18.73_%E5%88%86%E9%92%9F%E7%BA%A7%E7%89%88%E6%9C%AC%E5%BF%83%E8%B7%B3.zip",
-  "sha256": "232fdf0f89d7eca21f6d39ad77b55c86b94a09062da6a89b28851c81dc33f456",
-  "ts": 1797948117,
+  "version": "V18.74 · 大国崛起独立版（GitHub 仓库索引 / 链接收包 / 自动更新）",
+  "build": "V18.74.1",
+  "pack": "大国崛起_V18.74_黏性纪元与日课归朝.zip",
+  "path": "autoupdate/packs/大国崛起_V18.74_黏性纪元与日课归朝.zip",
+  "url": "https://raw.githubusercontent.com/CuiPaoPao520/MyGaMe-DGJQ/main/autoupdate/packs/%E5%A4%A7%E5%9B%BD%E5%B4%9B%E8%B5%B7_V18.74_%E9%BB%8F%E6%80%A7%E7%BA%AA%E5%85%83%E4%B8%8E%E6%97%A5%E8%AF%BE%E5%BD%92%E6%9C%9D.zip",
+  "sha256": "bff42d26848b914b205e12e4ad1d1dd942fdbe41393869ccc9793fdeb9639f89",
+  "ts": 1797949519,
   "note": "改这个文件的 version/build/pack/path/sha256 即发布新版；机器人 60 秒内自动取包安装"
 }
