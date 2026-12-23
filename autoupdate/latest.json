@@ -1,10 +1,10 @@
 {
-  "version": "V18.76 · 大国崛起独立版（GitHub 仓库索引 / 链接收包 / 自动更新）",
-  "build": "V18.76.1",
-  "pack": "大国崛起_V18.76_开国补贴口径纠正.zip",
-  "path": "autoupdate/packs/大国崛起_V18.76_开国补贴口径纠正.zip",
-  "url": "https://raw.githubusercontent.com/CuiPaoPao520/MyGaMe-DGJQ/main/autoupdate/packs/%E5%A4%A7%E5%9B%BD%E5%B4%9B%E8%B5%B7_V18.76_%E5%BC%80%E5%9B%BD%E8%A1%A5%E8%B4%B4%E5%8F%A3%E5%BE%84%E7%BA%A0%E6%AD%A3.zip",
-  "sha256": "24ef45597b17339019e90f5ce651cef749d454f4017e4db8dc49c8c08f32ffd4",
-  "ts": 1798035600,
+  "version": "V18.77 · 大国崛起独立版（GitHub 仓库索引 / 链接收包 / 自动更新）",
+  "build": "V18.77.1",
+  "pack": "大国崛起_V18.77_补贴财富口径剔除.zip",
+  "path": "autoupdate/packs/大国崛起_V18.77_补贴财富口径剔除.zip",
+  "url": "https://raw.githubusercontent.com/CuiPaoPao520/MyGaMe-DGJQ/main/autoupdate/packs/%E5%A4%A7%E5%9B%BD%E5%B4%9B%E8%B5%B7_V18.77_%E8%A1%A5%E8%B4%B4%E8%B4%A2%E5%AF%8C%E5%8F%A3%E5%BE%84%E5%89%94%E9%99%A4.zip",
+  "sha256": "7cd50a0962c2945d6eee58db3a93df0cbf0961933dff97eb1925dedef9338ab5",
+  "ts": 1798036680,
   "note": "改这个文件的 version/build/pack/path/sha256 即发布新版；机器人 60 秒内自动取包安装"
 }
