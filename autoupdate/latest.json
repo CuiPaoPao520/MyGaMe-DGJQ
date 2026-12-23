@@ -1,10 +1,10 @@
 {
-  "version": "V18.75 · 大国崛起独立版（GitHub 仓库索引 / 链接收包 / 自动更新）",
-  "build": "V18.75.1",
-  "pack": "大国崛起_V18.75_黏性纪元深度补缺.zip",
-  "path": "autoupdate/packs/大国崛起_V18.75_黏性纪元深度补缺.zip",
-  "url": "https://raw.githubusercontent.com/CuiPaoPao520/MyGaMe-DGJQ/main/autoupdate/packs/%E5%A4%A7%E5%9B%BD%E5%B4%9B%E8%B5%B7_V18.75_%E9%BB%8F%E6%80%A7%E7%BA%AA%E5%85%83%E6%B7%B1%E5%BA%A6%E8%A1%A5%E7%BC%BA.zip",
-  "sha256": "e1a1836444baa325c6a25bda9b475f7a648e1eacba10036dc31a3fe05f467739",
-  "ts": 1797956130,
+  "version": "V18.76 · 大国崛起独立版（GitHub 仓库索引 / 链接收包 / 自动更新）",
+  "build": "V18.76.1",
+  "pack": "大国崛起_V18.76_开国补贴口径纠正.zip",
+  "path": "autoupdate/packs/大国崛起_V18.76_开国补贴口径纠正.zip",
+  "url": "https://raw.githubusercontent.com/CuiPaoPao520/MyGaMe-DGJQ/main/autoupdate/packs/%E5%A4%A7%E5%9B%BD%E5%B4%9B%E8%B5%B7_V18.76_%E5%BC%80%E5%9B%BD%E8%A1%A5%E8%B4%B4%E5%8F%A3%E5%BE%84%E7%BA%A0%E6%AD%A3.zip",
+  "sha256": "24ef45597b17339019e90f5ce651cef749d454f4017e4db8dc49c8c08f32ffd4",
+  "ts": 1798035600,
   "note": "改这个文件的 version/build/pack/path/sha256 即发布新版；机器人 60 秒内自动取包安装"
 }
