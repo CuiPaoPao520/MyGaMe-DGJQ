@@ -232,7 +232,18 @@ def safe_names(zf):
     return ns
 
 
-def install(zpath, target, force):
+def installed_mark(target, idx):
+    """同版已装标记：二次运行直接跳过下载 + 解压，真正秒装。"""
+    try:
+        d = json.loads((target / ".rise_boot.json").read_text("utf-8", "ignore"))
+        return (d.get("pack") == idx["pack"]
+                and str(d.get("sha256") or "").lower() == str(idx["sha256"]).lower()
+                and d.get("build") == idx.get("build"))
+    except Exception:
+        return False
+
+
+def install(zpath, target, force, idx):
     target = Path(target)
     parent = target.parent
     parent.mkdir(parents=True, exist_ok=True)
@@ -262,6 +273,13 @@ def install(zpath, target, force):
             env.chmod(0o600)
         except Exception:
             pass
+    try:
+        (target / ".rise_boot.json").write_text(json.dumps(
+            {"pack": idx["pack"], "sha256": str(idx["sha256"]).lower(),
+             "build": idx.get("build"), "ts": int(time.time())},
+            ensure_ascii=False, separators=(",", ":")), "utf-8")
+    except Exception:
+        pass
     return ns
 
 
@@ -289,6 +307,10 @@ def main():
 
     # ② 包（本地已有且一致就跳过下载）
     dest = Path(o["dir"]).parent / idx["pack"]
+    try:
+        dest.parent.mkdir(parents=True, exist_ok=True)
+    except Exception as e:
+        die("建缓存目录失败：%s" % str(e)[:120])
     skip = False
     if dest.is_file():
         try:
@@ -309,13 +331,16 @@ def main():
         except Exception as e:
             die("下载/校验失败：%s\n   本地残留已清理；可配 RISE_GH_TOKEN 走 API 通道重试。" % str(e)[:200])
 
-    # ③ 解压
-    say("③", "解压（zip 根即项目根，防穿越 / 防绝对路径）…")
-    try:
-        ns = install(dest, o["dir"], o["force"])
-    except Exception as e:
-        die("解压失败：" + str(e)[:200])
-    say("✅", "%d 个文件 → %s" % (len(ns), o["dir"]))
+    # ③ 解压（同版已装则跳过，真正秒装）
+    if installed_mark(Path(o["dir"]), idx):
+        say("③", "目标已是同一备份 → 跳过解压（秒装）")
+    else:
+        say("③", "解压（zip 根即项目根，防穿越 / 防绝对路径）…")
+        try:
+            ns = install(dest, o["dir"], o["force"], idx)
+        except Exception as e:
+            die("解压失败：" + str(e)[:200])
+        say("✅", "%d 个文件 → %s" % (len(ns), o["dir"]))
     has_env = (Path(o["dir"]) / "bot.env").is_file()
     say("🔑", "凭证：" + ("bot.env 已就位（chmod 600，含 QQ/GitHub 密钥）"
                      if has_env else "包内无 bot.env，请手动补凭证"))
