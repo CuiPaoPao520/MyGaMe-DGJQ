@@ -4,7 +4,7 @@
   "pack": "大国崛起_V18.81_新机一键换机.zip",
   "path": "autoupdate/packs/大国崛起_V18.81_新机一键换机.zip",
   "url": "https://raw.githubusercontent.com/CuiPaoPao520/MyGaMe-DGJQ/main/autoupdate/packs/%E5%A4%A7%E5%9B%BD%E5%B4%9B%E8%B5%B7_V18.81_%E6%96%B0%E6%9C%BA%E4%B8%80%E9%94%AE%E6%8D%A2%E6%9C%BA.zip",
-  "sha256": "a474767d643357d6d115de87843bac033412b63c59c8347e2ee80406e72d572b",
-  "ts": 1798632803,
+  "sha256": "d2e818a7191ce080848b7d6800bfc5317a56733d481439ba534f0e257ef1cb88",
+  "ts": 1798633029,
   "note": "改这个文件的 version/build/pack/path/sha256 即发布新版；机器人 60 秒内自动取包安装"
 }
