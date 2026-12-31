@@ -4,7 +4,7 @@
   "pack": "大国崛起_V18.84_Linux云主机无人值守.zip",
   "path": "autoupdate/packs/大国崛起_V18.84_Linux云主机无人值守.zip",
   "url": "https://raw.githubusercontent.com/CuiPaoPao520/MyGaMe-DGJQ/main/autoupdate/packs/%E5%A4%A7%E5%9B%BD%E5%B4%9B%E8%B5%B7_V18.84_Linux%E4%BA%91%E4%B8%BB%E6%9C%BA%E6%97%A0%E4%BA%BA%E5%80%BC%E5%AE%88.zip",
-  "sha256": "315f00a47d3fbe6d6fbd8ba8860223be7b2f79ff36ace432523d837662b4de1f",
-  "ts": 1798737287,
+  "sha256": "7eb2a5a3edae4d47e26fe939158feb0474fcbb038f5437f804aef7cf0f475a2c",
+  "ts": 1798737649,
   "note": "改这个文件的 version/build/pack/path/sha256 即发布新版；机器人 60 秒内自动取包安装"
 }
