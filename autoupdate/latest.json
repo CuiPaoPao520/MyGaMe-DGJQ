@@ -1,10 +1,10 @@
 {
-  "version": "V18.84 · 大国崛起独立版（GitHub 仓库索引 / 链接收包 / 自动更新）",
-  "build": "V18.84.1",
-  "pack": "大国崛起_V18.84_Linux云主机无人值守.zip",
-  "path": "autoupdate/packs/大国崛起_V18.84_Linux云主机无人值守.zip",
-  "url": "https://raw.githubusercontent.com/CuiPaoPao520/MyGaMe-DGJQ/main/autoupdate/packs/%E5%A4%A7%E5%9B%BD%E5%B4%9B%E8%B5%B7_V18.84_Linux%E4%BA%91%E4%B8%BB%E6%9C%BA%E6%97%A0%E4%BA%BA%E5%80%BC%E5%AE%88.zip",
-  "sha256": "7eb2a5a3edae4d47e26fe939158feb0474fcbb038f5437f804aef7cf0f475a2c",
-  "ts": 1798737649,
+  "version": "V18.85 · 大国崛起独立版（GitHub 仓库索引 / 链接收包 / 自动更新）",
+  "build": "V18.85.1",
+  "pack": "大国崛起_V18.85_运行模式调节.zip",
+  "path": "autoupdate/packs/大国崛起_V18.85_运行模式调节.zip",
+  "url": "https://raw.githubusercontent.com/CuiPaoPao520/MyGaMe-DGJQ/main/autoupdate/packs/%E5%A4%A7%E5%9B%BD%E5%B4%9B%E8%B5%B7_V18.85_%E8%BF%90%E8%A1%8C%E6%A8%A1%E5%BC%8F%E8%B0%83%E8%8A%82.zip",
+  "sha256": "3c47690c6878d3887ac33bc34a303d82c721653a2abc220bc4bf3b0865ae1e4b",
+  "ts": 1798779948,
   "note": "改这个文件的 version/build/pack/path/sha256 即发布新版；机器人 60 秒内自动取包安装"
 }
